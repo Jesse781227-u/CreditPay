@@ -23,9 +23,13 @@ export const users = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     /** Public, non-enumerable reference shown to vendors and support. */
     reference: text("reference").notNull().unique(),
+    /** The "User ID" a customer signs in with, e.g. David2922. Staff and vendors use email. */
+    loginId: text("login_id").unique(),
     email: text("email").notNull().unique(),
     phone: text("phone").notNull().unique(),
     passwordHash: text("password_hash").notNull(),
+    /** Payment PIN, hashed like a password. Only customers have one. */
+    pinHash: text("pin_hash"),
     status: userStatusEnum("status").notNull().default("PENDING_VERIFICATION"),
     emailVerifiedAt: timestamp("email_verified_at", { withTimezone: true }),
     phoneVerifiedAt: timestamp("phone_verified_at", { withTimezone: true }),

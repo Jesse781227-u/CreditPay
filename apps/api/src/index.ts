@@ -2,6 +2,7 @@ import { createDatabase } from "@creditpay/database";
 import { buildApp } from "./app";
 import type { AppConfig } from "./config";
 import { MockIdentityProvider } from "./integrations/identity/mock";
+import { MockSmsProvider } from "./integrations/sms/mock";
 import { MockPaymentProvider } from "./integrations/payments/mock";
 import { expireStalePurchaseRequests } from "./services/purchases";
 
@@ -57,6 +58,10 @@ export default {
       config: configFrom(env),
       payments: new MockPaymentProvider(env.TRANSFER_WEBHOOK_SECRET),
       identity: new MockIdentityProvider(),
+      // Codes are only printed for local development; elsewhere the mock delivers nothing.
+      sms: new MockSmsProvider(
+        env.ENVIRONMENT === "local" ? ({ to, message }) => console.log(`[sms to ${to}] ${message}`) : undefined,
+      ),
     });
     return app.fetch(request, env, ctx);
   },

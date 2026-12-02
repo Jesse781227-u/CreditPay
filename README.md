@@ -36,7 +36,7 @@ refunds as **new, linked journals** (never by editing the original).
 
 | Area | Status |
 | --- | --- |
-| pnpm monorepo, shared domain package, Drizzle schema (35 tables), SQL migration | Done |
+| pnpm monorepo, shared domain package, Drizzle schema (36 tables), SQL migration | Done |
 | Double-entry ledger, balanced journals, per-customer receivables, derived balances | Done |
 | Admin-only vendor creation, business verification, settlement-account verification & approval (four eyes) | Done |
 | Append-only settlement-account changes with supersede + history | Done |
@@ -46,7 +46,8 @@ refunds as **new, linked journals** (never by editing the original).
 | Signed, deduplicated provider webhooks; pending ≠ failed; late confirmation | Done |
 | Ledger posting on confirmation, reservation consumption, failure release | Done |
 | Customer/vendor/admin/API routes, RBAC, audit log, session auth | Done |
-| Customer, vendor and admin PWAs (no native apps) | Not started (next milestone) |
+| Customer PWA: onboarding (details, BVN/NIN, OTP, password, PIN) | Done on mock providers |
+| Customer PWA beyond onboarding, vendor and admin PWAs (no native apps) | Not started |
 | Identity/employment/credit-application workflows | Schema only |
 | Repayments, refunds, reconciliation runs | Schema only (services next) |
 
@@ -118,6 +119,21 @@ shipping an uncontracted payout path.
 
 ---
 
+## Customer PWA
+
+```bash
+pnpm --filter @creditpay/api dev:local       # API on :8787, in-memory, prints OTP codes
+pnpm --filter @creditpay/customer dev        # http://127.0.0.1:4318
+pnpm --filter @creditpay/customer build      # then `preview` to test install and offline
+```
+
+`apps/customer` is the designer's onboarding flow. The server enforces the step order and only
+creates the user at the last step. BVN and NIN are never stored. The mock identity provider
+rejects numbers starting `000`; mock identity and SMS are refused when `ENVIRONMENT` is
+`production`. Colours, sizes and spacing are tokens in `apps/customer/src/styles.css`.
+
+---
+
 ## Launch tracker
 
 `apps/tracker` is a local planning surface for the December 2026 → 15 February 2027 build
@@ -149,7 +165,9 @@ change — components reference tokens, not raw values.
 
 ## API (prefix `/api/v1`)
 
-**Auth** — `POST /auth/register`, `/auth/login`, `/auth/logout`, `/auth/verify-phone`
+**Auth** — `POST /auth/login` (User ID or email), `/auth/logout`
+**Onboarding** — `POST /onboarding`, `GET /onboarding`, `POST /onboarding/identity`,
+`/onboarding/otp/resend`, `/onboarding/otp/verify`, `/onboarding/complete`
 **Customer** — `GET /customers/me`, `/customers/me/dashboard`, `/customers/me/transactions`,
 `/customers/me/repayments`; `POST /purchases/authorise`; `GET /purchases/:id`, `/purchases`
 **Vendor** — `GET /vendor/profile`, `/vendor/transactions`, `/vendor/transfers`;

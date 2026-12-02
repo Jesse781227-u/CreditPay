@@ -19,12 +19,13 @@ export class MockIdentityProvider implements IdentityProvider {
     private readonly defaultAccountName = "MOCK VERIFIED ENTERPRISE LIMITED",
   ) {}
 
-  async verifyBvn(): Promise<IdentityCheckResult> {
-    return { status: "VERIFIED", providerReference: `mock_bvn_${uuid()}` };
+  /** Numbers starting 000 fail, so error screens can be exercised. */
+  async verifyBvn(input: { bvn: string }): Promise<IdentityCheckResult> {
+    return { status: input.bvn.startsWith("000") ? "FAILED" : "VERIFIED", providerReference: `mock_bvn_${uuid()}` };
   }
 
-  async verifyNin(): Promise<IdentityCheckResult> {
-    return { status: "VERIFIED", providerReference: `mock_nin_${uuid()}` };
+  async verifyNin(input: { nin: string }): Promise<IdentityCheckResult> {
+    return { status: input.nin.startsWith("000") ? "FAILED" : "VERIFIED", providerReference: `mock_nin_${uuid()}` };
   }
 
   async verifyBankAccount(input: BankAccountEnquiryInput): Promise<BankAccountEnquiryResult> {
