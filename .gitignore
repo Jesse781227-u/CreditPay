@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+.env.*
+!.env.example
+coverage/
+*.log
+.DS_Store
+.idea/
+.vscode/
+.corepack/
+.pnpm-store/
+.tmp/
+# Tracker working state: notes, owners and blockers stay local
+apps/tracker/data/
