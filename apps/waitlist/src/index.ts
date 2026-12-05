@@ -1,0 +1,101 @@
+import { PhotonAddressLookup } from "./integrations/address/photon";
+import { createApp } from "./app";
+import type { Config, Deps } from "./config";
+import { createDb } from "./db/client";
+import { MockEmailProvider } from "./integrations/email/mock";
+import type { EmailProvider } from "./integrations/email/provider";
+import { ResendEmailProvider } from "./integrations/email/resend";
+import { MockPushSender, WebPushSender, type PushSender } from "./integrations/push/sender";
+import { MockSmsProvider } from "./integrations/sms/mock";
+import type { SmsProvider } from "./integrations/sms/provider";
+import { TermiiSmsProvider } from "./integrations/sms/termii";
+import { dispatchNotifications } from "./services/campaigns";
+
+export interface Env {
+  DB: D1Database;
+  ASSETS?: Fetcher;
+  ENVIRONMENT: Config["environment"];
+  PUBLIC_URL: string;
+  INTERNAL_SERVICE_SECRET?: string;
+  EMAIL_FROM?: string;
+  RESEND_API_KEY?: string;
+  TERMII_API_KEY?: string;
+  TERMII_SENDER_ID?: string;
+  TERMII_BASE_URL?: string;
+  VAPID_SUBJECT?: string;
+  VAPID_PUBLIC_KEY?: string;
+  VAPID_PRIVATE_KEY?: string;
+  /** Optional: a self-hosted Photon server for address search. Defaults to the public one. */
+  PHOTON_URL?: string;
+}
+
+const LOCAL_SECRET = "local-only-secret-not-for-production-use";
+
+/** Without real keys, messages are printed to the wrangler console so local testing still works. */
+function providers(env: Env): Pick<Deps, "email" | "sms" | "push" | "address"> {
+  const local = env.ENVIRONMENT === "local";
+  const email: EmailProvider =
+    env.RESEND_API_KEY && env.EMAIL_FROM
+      ? new ResendEmailProvider(env.RESEND_API_KEY, env.EMAIL_FROM)
+      : new MockEmailProvider((message) => {
+          if (!local) return;
+          const link = /href="([^"]*(?:link=|unsubscribe)[^"]*)"/.exec(message.html)?.[1]?.replace(/&amp;/g, "&");
+          console.log(`[email] to ${message.to}: ${message.subject}${link ? `\n        ${link}` : ""}`);
+        });
+  const sms: SmsProvider =
+    env.TERMII_API_KEY && env.TERMII_SENDER_ID && env.TERMII_BASE_URL
+      ? new TermiiSmsProvider({ apiKey: env.TERMII_API_KEY, senderId: env.TERMII_SENDER_ID, baseUrl: env.TERMII_BASE_URL })
+      : new MockSmsProvider((message) => {
+          if (local) console.log(`[sms] to ${message.to}: ${message.message}`);
+        });
+  const push: PushSender =
+    env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY && env.VAPID_SUBJECT
+      ? new WebPushSender({ subject: env.VAPID_SUBJECT, publicKey: env.VAPID_PUBLIC_KEY, privateKey: env.VAPID_PRIVATE_KEY })
+      : new MockPushSender();
+  return { email, sms, push, address: new PhotonAddressLookup(env.PHOTON_URL) };
+}
+
+function deps(env: Env): Deps | null {
+  const local = env.ENVIRONMENT === "local";
+  const secret = env.INTERNAL_SERVICE_SECRET ?? (local ? LOCAL_SECRET : "");
+  if (!local && secret.length < 32) return null;
+  return {
+    db: createDb(env.DB),
+    config: {
+      environment: env.ENVIRONMENT,
+      publicUrl: env.PUBLIC_URL.replace(/\/+$/, ""),
+      secret,
+      vapidPublicKey: env.VAPID_PUBLIC_KEY ?? "",
+    },
+    ...providers(env),
+  };
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const url = new URL(request.url);
+    if (!url.pathname.startsWith("/api/")) {
+      if (!env.ASSETS) return new Response("Not found", { status: 404 });
+      const asset = await env.ASSETS.fetch(request);
+      // Client-side routes (/app, /admin, ...) get the app shell.
+      if (asset.status === 404 && request.method === "GET") return env.ASSETS.fetch(new Request(new URL("/", url), request));
+      return asset;
+    }
+    const resolved = deps(env);
+    if (!resolved) {
+      console.error("INTERNAL_SERVICE_SECRET is missing or shorter than 32 characters");
+      return Response.json({ error: { code: "INTERNAL", message: "Service is not configured" } }, { status: 503 });
+    }
+    return createApp(resolved).fetch(request, env, ctx);
+  },
+
+  async scheduled(_event: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const resolved = deps(env);
+    if (!resolved) return;
+    ctx.waitUntil(
+      dispatchNotifications(resolved).then((result) => {
+        if (result.emails || result.pushes) console.log(JSON.stringify({ message: "notifications sent", ...result }));
+      }),
+    );
+  },
+};

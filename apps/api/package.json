@@ -5,7 +5,6 @@
   "type": "module",
   "scripts": {
     "dev": "wrangler dev",
-    "dev:local": "vite-node dev/local.ts",
     "deploy": "wrangler deploy",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
@@ -26,7 +25,6 @@
     "@cloudflare/workers-types": "^4.20241218.0",
     "@types/node": "^22.10.2",
     "typescript": "^5.7.2",
-    "vite-node": "^2.1.8",
     "vitest": "^2.1.8",
     "wrangler": "^3.99.0"
   }

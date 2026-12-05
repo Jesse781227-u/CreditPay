@@ -1,0 +1,637 @@
+/* The installable waitlist app (/app). Measurements from the designer's 393 x 852 onboarding
+   frames, shared with apps/customer. Every class starts with "a-" so the landing page styles
+   never leak in. */
+
+.a {
+  --step-line: #858585;
+  --art: #d9d9d9;
+  --a-ink: #000;
+  --a-muted: #5c5c5c;
+  /* Hints and placeholders at 4.5:1 or better; field borders at 3:1 or better. */
+  --a-hint: #666;
+  --a-line: #8c8c8c;
+  --a-error: #e1251b;
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: #fff;
+  color: var(--a-ink);
+  /* The Figma frames use 10px text and 28px fields; scaled up so text is readable and iPhones don't zoom. */
+  font: 400 14px/20px var(--font);
+}
+
+/* :where() keeps these resets at zero weight, so the classes below always win. */
+:where(.a) h1,
+:where(.a) p {
+  margin: 0;
+}
+
+:where(.a) button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  font: inherit;
+  color: inherit;
+  padding: 0;
+}
+
+:where(.a) input {
+  font: inherit;
+  color: inherit;
+}
+
+/* Shell */
+
+.a-screen {
+  max-width: 393px;
+  min-height: 100vh;
+  min-height: 100dvh;
+  margin: 0 auto;
+  padding: max(20px, calc(env(safe-area-inset-top) + 12px)) 16px max(40px, calc(env(safe-area-inset-bottom) + 22px));
+  display: flex;
+  flex-direction: column;
+}
+
+.a-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.a-back {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-left: -10px;
+  border-radius: 50%;
+}
+
+.a-progress {
+  color: var(--a-muted);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.a h1 {
+  margin-top: 14px;
+  font-size: 20px;
+  line-height: 24px;
+  font-weight: 600;
+}
+
+.a-subtitle {
+  margin-top: 5px;
+  color: var(--a-muted);
+}
+
+.a-fields {
+  position: relative;
+  margin-top: 35px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.a-subtitle + .a-fields {
+  margin-top: 29px;
+  gap: 21px;
+}
+
+.a h1 + .a-fields {
+  margin-top: 28px;
+}
+
+.a-foot {
+  margin: auto -3px 0;
+  padding-top: 28px;
+}
+
+.a-foot .a-error {
+  margin: 0 3px 10px;
+  text-align: center;
+}
+
+.a-primary {
+  width: 100%;
+  height: 53px;
+  border-radius: 27px;
+  background: var(--brand);
+  /* Ink on orange, 8.5:1. White on this orange is under 3:1. */
+  color: var(--a-ink);
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.a-primary:disabled {
+  background: var(--brand-disabled);
+  cursor: default;
+}
+
+.a-error {
+  color: var(--a-error);
+}
+
+.a-hint {
+  color: var(--a-hint);
+}
+
+.a-link {
+  padding: 8px 0;
+  margin: -8px 0;
+  color: var(--brand-ink);
+}
+
+/* Fields */
+
+.a-field label {
+  display: block;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
+.a-box {
+  display: flex;
+  align-items: center;
+  height: 50px;
+  border: 1.5px solid var(--a-line);
+  border-radius: 25px;
+  overflow: hidden;
+  max-width: 355px;
+}
+
+.a-box:focus-within {
+  border-color: var(--a-ink);
+}
+
+.a-box.a-is-error {
+  border-color: var(--a-error);
+}
+
+.a-box input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  padding: 0 16px;
+  background: transparent;
+  font-size: 16px;
+}
+
+.a-box input::placeholder {
+  color: #767676;
+}
+
+.a-prefix {
+  padding: 0 10px 0 16px;
+  font-size: 16px;
+  line-height: 20px;
+  border-right: 1px solid var(--step-line);
+}
+
+.a-field .a-error,
+.a-field .a-hint {
+  margin-top: 8px;
+  max-width: 355px;
+}
+
+.a-consent {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  color: var(--a-ink);
+  cursor: pointer;
+}
+
+.a-consents {
+  display: grid;
+  gap: 14px;
+}
+
+.a-consent a {
+  color: var(--a-ink);
+  font-weight: 600;
+}
+
+.a-consent.a-is-error input {
+  outline: 2px solid var(--a-error);
+  outline-offset: 2px;
+}
+
+.a-consent input {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  margin: -1px 0 0;
+  accent-color: var(--brand);
+}
+
+
+
+
+
+
+/* Codes */
+
+.a-code {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.a-code-6 {
+  margin-top: 6px;
+}
+
+.a-code-boxes {
+  position: relative;
+  display: flex;
+  gap: 9px;
+}
+
+
+.a-code-boxes span {
+  width: 44px;
+  height: 48px;
+  border: 1px solid var(--a-line);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+}
+
+.a-code-boxes span.a-is-next {
+  border-color: var(--a-ink);
+}
+
+.a-code.a-is-error .a-code-boxes span {
+  border-color: var(--a-error);
+}
+
+.a-code-boxes b {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--a-ink);
+}
+
+.a-code-boxes input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  border: 0;
+}
+
+.a-eye {
+  width: 34px;
+  height: 44px;
+  padding: 8px;
+  margin-right: -8px;
+}
+
+.a-eye svg {
+  display: block;
+  width: 18px;
+}
+
+.a-code-note {
+  margin-top: -5px;
+  color: var(--a-muted);
+}
+
+
+
+
+
+/* Splash, intro, end */
+
+.a-splash {
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+}
+
+.a-intro {
+  padding-top: max(24px, calc(env(safe-area-inset-top) + 16px));
+}
+
+.a-intro-logo {
+  margin-bottom: 40px;
+}
+
+.a-intro h1 {
+  margin: 0;
+  text-align: center;
+  font-size: 30px;
+  line-height: 36px;
+  font-weight: 700;
+}
+
+.a-intro-art {
+  width: min(328px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  object-fit: cover;
+  object-position: 90% 50%;
+  margin: 40px auto 0;
+  border-radius: 30px;
+  background: var(--art);
+}
+
+.a-done {
+  justify-content: center;
+  align-items: center;
+  text-align: center;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.a-done p {
+  margin-top: 8px;
+  color: var(--a-muted);
+}
+
+.a-done strong {
+  color: var(--a-ink);
+}
+
+/* Waitlist additions, in the same measurements. */
+
+.a-notice {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  max-width: 355px;
+}
+
+.a-secondary {
+  display: block;
+  margin: 16px auto 0;
+  padding: 8px 12px;
+  color: var(--a-muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.a-secondary a,
+.a-foot .a-error a {
+  color: var(--a-ink);
+  font-weight: 600;
+}
+
+.a-intro .a-foot p {
+  margin-top: 12px;
+  text-align: center;
+  color: var(--a-muted);
+  font-size: 15px;
+}
+
+.a-intro .a-foot .a-intro-time {
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.a-intro .a-foot a {
+  color: var(--a-ink);
+  font-weight: 700;
+  text-decoration: underline;
+}
+
+.a-intro-lede {
+  margin: 12px auto 0;
+  max-width: 300px;
+  text-align: center;
+  color: var(--a-muted);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+@media (min-width: 600px) {
+  .a {
+    background: var(--wash);
+  }
+  .a-screen {
+    background: #fff;
+    min-height: min(852px, 100dvh);
+    margin: max(0px, calc((100dvh - 852px) / 2)) auto;
+    border-radius: 28px;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 40px rgba(0, 0, 0, 0.06);
+  }
+  .a-splash {
+    background: #fff;
+  }
+}
+
+.a-select {
+  position: relative;
+}
+
+.a-select select {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  outline: 0;
+  padding: 0 32px 0 12px;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  appearance: none;
+}
+
+.a-select select {
+  font-size: 16px;
+  padding-left: 16px;
+}
+
+.a-select select.a-is-empty {
+  color: #767676;
+}
+
+/* Options always read as choices, even while the placeholder is grey. */
+.a-select option {
+  color: var(--a-ink);
+}
+
+.a-suggest {
+  margin-top: 8px;
+  color: var(--brand-ink);
+  font-size: 14px;
+  text-align: left;
+}
+
+.a-suggest strong {
+  text-decoration: underline;
+}
+
+.a-invited {
+  width: fit-content;
+  margin-bottom: 10px !important;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  font-size: 14px;
+}
+
+.a-select::after {
+  content: "";
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  transform: translateY(-70%) rotate(45deg);
+  pointer-events: none;
+}
+
+/* Motion on the designer's screens: entrances only, layout untouched. */
+.a-intro h1 {
+  animation: rise 0.6s var(--ease-out) both;
+}
+
+.a-intro .a-intro-lede {
+  animation: rise 0.6s 0.1s var(--ease-out) both;
+}
+
+.a-intro .a-intro-art {
+  animation:
+    pop 0.8s 0.2s var(--ease-spring) both,
+    float 6s 1.2s ease-in-out infinite;
+}
+
+.a-intro .a-foot {
+  animation: rise 0.6s 0.3s var(--ease-out) both;
+}
+
+.a .a-field {
+  animation: rise 0.5s var(--ease-out) both;
+}
+
+.a .a-field:nth-child(2) {
+  animation-delay: 0.05s;
+}
+
+.a .a-field:nth-child(3) {
+  animation-delay: 0.1s;
+}
+
+.a .a-field:nth-child(4) {
+  animation-delay: 0.15s;
+}
+
+.a .a-field:nth-child(5) {
+  animation-delay: 0.2s;
+}
+
+.a .a-field:nth-child(6) {
+  animation-delay: 0.25s;
+}
+
+.a .a-box {
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.25s ease;
+}
+
+.a .a-box:focus-within {
+  box-shadow: 0 0 0 4px rgba(238, 142, 6, 0.18);
+}
+
+.a .a-box.a-is-error {
+  animation: shake 0.35s ease;
+}
+
+.a .a-consent input {
+  transition: transform 0.3s var(--ease-spring);
+}
+
+.a .a-consent input:checked {
+  transform: scale(1.12);
+}
+
+@keyframes shake {
+  25% {
+    transform: translateX(-4px);
+  }
+  75% {
+    transform: translateX(4px);
+  }
+}
+
+/* Home address with suggestions. */
+/* Above the fields after it: their entrance animations give them their own layers. */
+.a-address {
+  position: relative;
+  z-index: 5;
+}
+
+.a-address-spin {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-right: 16px;
+  border: 2px solid var(--brand-soft);
+  border-top-color: var(--brand);
+  border-radius: 50%;
+  animation: a-spin 0.7s linear infinite;
+}
+
+@keyframes a-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.a-address-ok {
+  flex: none;
+  margin-right: 16px;
+  color: var(--ok);
+  font-weight: 700;
+}
+
+.a-suggestions {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  right: 0;
+  max-width: 355px;
+  margin: 6px 0 0;
+  padding: 6px;
+  list-style: none;
+  border: 1.5px solid var(--a-line);
+  border-radius: 18px;
+  background: #fff;
+  box-shadow: 0 16px 36px -16px rgba(0, 0, 0, 0.3);
+  animation: rise 0.2s var(--ease-out);
+}
+
+.a-suggestions li[role="option"] {
+  padding: 12px;
+  border-radius: 12px;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.a-suggestions li[role="option"]:hover,
+.a-suggestions li.is-active {
+  background: var(--brand-soft);
+}
+
+.a-suggestions-empty {
+  padding: 12px;
+  color: var(--a-muted);
+}
+
+.a-suggestions-credit {
+  padding: 6px 12px 4px;
+  color: var(--a-hint);
+  font-size: 12px;
+}

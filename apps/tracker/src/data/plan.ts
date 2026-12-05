@@ -530,14 +530,14 @@ export const TASKS: Task[] = [
     id: "DS-02",
     title: "Customer PWA: shell and purchase flow",
     workstream: "design",
-    start: "2026-12-02",
+    start: "2027-01-11",
     end: "2027-02-05",
-    status: "active",
-    progress: 25,
+    status: "todo",
+    progress: 0,
     owner: "You",
     spec: "§2.7",
     detail:
-      "Installable PWA (manifest, service worker); no native apps. Screens come from the UI/UX designer. Onboarding is built and works end to end on mock BVN/NIN and SMS. Still needed: sign-in screen, dashboard, store directory and directions, QR scan and authorisation, receipts, repayment screens.",
+      "Installable PWA (manifest, service worker); no native apps. Screens come from the UI/UX designer. The onboarding frames need API work first: payment PIN, a real OTP check and User ID login do not exist yet. Auth, dashboard, store directory and directions, QR scan and authorisation, receipts, repayment screens.",
   },
   {
     id: "DS-03",

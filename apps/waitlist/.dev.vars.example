@@ -1,0 +1,10 @@
+# Copy to .dev.vars for `pnpm dev`. Never commit .dev.vars.
+INTERNAL_SERVICE_SECRET=change-me-to-at-least-32-random-characters
+# Optional, to try real push notifications locally (pnpm vapid prints a pair):
+# VAPID_PUBLIC_KEY=
+# VAPID_PRIVATE_KEY=
+# Optional, to send real email and SMS from your machine:
+# RESEND_API_KEY=
+# TERMII_API_KEY=
+# TERMII_SENDER_ID=
+# TERMII_BASE_URL=

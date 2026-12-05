@@ -9,7 +9,6 @@ import { registerAuthRoutes } from "./routes/auth";
 import { registerCustomerRoutes } from "./routes/customer";
 import { registerDirectoryRoutes } from "./routes/directory";
 import { registerInternalRoutes } from "./routes/internal";
-import { registerOnboardingRoutes } from "./routes/onboarding";
 import { registerVendorRoutes } from "./routes/vendor";
 import { registerWebhookRoutes } from "./routes/webhooks";
 
@@ -53,7 +52,6 @@ export function buildApp(deps: AppDependencies): Hono<AppEnv> {
 
   const auth = makeRequireAuth(deps);
   registerAuthRoutes(api, deps, auth);
-  registerOnboardingRoutes(api, deps);
   registerCustomerRoutes(api, deps, auth);
   registerVendorRoutes(api, deps, auth);
   registerAdminRoutes(api, deps, auth);

@@ -15,3 +15,6 @@ coverage/
 .tmp/
 # Tracker working state: notes, owners and blockers stay local
 apps/tracker/data/
+
+# Personal Claude Code settings
+.claude/settings.local.json

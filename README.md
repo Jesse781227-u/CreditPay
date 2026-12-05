@@ -46,8 +46,7 @@ refunds as **new, linked journals** (never by editing the original).
 | Signed, deduplicated provider webhooks; pending ≠ failed; late confirmation | Done |
 | Ledger posting on confirmation, reservation consumption, failure release | Done |
 | Customer/vendor/admin/API routes, RBAC, audit log, session auth | Done |
-| Customer PWA: onboarding (details, BVN/NIN, OTP, password, PIN) | Done on mock providers |
-| Customer PWA beyond onboarding, vendor and admin PWAs (no native apps) | Not started |
+| Customer, vendor and admin PWAs (no native apps) | Not started; the waitlist PWA is live |
 | Identity/employment/credit-application workflows | Schema only |
 | Repayments, refunds, reconciliation runs | Schema only (services next) |
 
@@ -119,20 +118,111 @@ shipping an uncontracted payout path.
 
 ---
 
-## Customer PWA
+## Waitlist MVP (landing page, bio, referrals, launch alerts)
 
-```bash
-pnpm --filter @creditpay/api dev:local       # API on :8787, in-memory, prints OTP codes
-pnpm --filter @creditpay/customer dev        # http://127.0.0.1:4318
-pnpm --filter @creditpay/customer build      # then `preview` to test install and offline
+Two pieces, kept apart from the financial core:
+
+- **`apps/waitlist`**: a Cloudflare Worker on **D1** (`creditpay-waitlist`). It holds the
+  waitlist, staff logins for the report, launch campaigns and the every-minute cron that sends them.
+  It has no link to the Postgres ledger.
+- **`apps/web`**: one installable PWA served by that Worker.
+  - `/` is the landing page.
+  - `/app` is the designer's sign-up flow: splash, Get Started, personal details with one Home
+    Address field, then the phone OTP. After that it is the member's page, with verification,
+    the referral link and launch alerts.
+  - `/app/signin` sends an emailed sign-in link.
+  - `/admin` shows the location report, the CSV export and launch messages.
+
+Joining starts with installing the app. Android Chrome shows its install prompt when someone taps Join. iPhone
+gets a sheet with an animated walkthrough on a true-proportion iPhone 16 screen: Share → Add to Home Screen → Add. In-app browsers such as Instagram and
+WhatsApp can't install, so they are told to open the page in Safari or Chrome. Joining happens in the installed app.
+An iPhone Home Screen app has its own storage, apart from Safari, so the referral code goes in the manifest's
+`start_url` (`/api/v1/manifest.webmanifest?ref=…`).
+
+**One account per phone, one phone per account.** On first run the app creates a signing key in the
+browser that can't be exported (`apps/web/src/device.ts`). Every waitlist request is signed with it, and joining
+registers it to the account (`apps/waitlist/src/lib/device.ts`). A second account from the same phone is refused.
+A session copied to another phone is refused. An emailed link opened elsewhere confirms the email but doesn't
+sign that device in. When someone changes phones, support finds them in `/admin` → Members and phones and taps
+**Release phone**. The next phone that opens their sign-in link becomes their device. Clearing the browser's site
+data creates a new key; a web app can't read a hardware ID, so that is the limit of what a PWA can enforce.
+
+**Email confirmation, device lock.** Joining binds the account to the phone (see below). The welcome email
+carries a confirm link; a friend counts as an invite only once they confirm their email. Phone codes are off;
+their endpoints remain in the Worker, unused.
+
+**User IDs and referrals.** Every account gets a User ID in joining order (`CP000001`, `CP000002`, ...), a
+7-character referral code and a referral link (`/?ref=CODE`). Friends either open the link, which fills in the
+code, or type the code into the form's optional Referral Code field. An unknown code is refused with a field
+error. The member page shows the User ID, code, link and a leaderboard: members ranked by friends who joined, with
+ties going to whoever got there first (`/app/leaderboard`). Rows show the User ID and a protected email
+(`ox****gy@gmail.com`, `protectEmail` in `packages/shared/src/privacy.ts`) so people can spot themselves. /admin shows the
+top 50 with User IDs and codes, and staff can search members by User ID. User IDs are random
+(`CP-7Q4K-2M`), so they don't reveal the list size.
+
+**Minimal data.** The form has a normal home-address box with suggestions as you type, from Photon
+(OpenStreetMap) via `GET /waitlist/address` on the Worker, so users' IPs aren't passed on and nothing typed is
+stored. Picking a suggestion sends only its area, city and state; the street never leaves the phone. If the list
+lacks someone's address they can type "Area, City, State". Set `PHOTON_URL` to use a self-hosted Photon once
+traffic outgrows the public server's fair use. Any street typed is dropped, and migration 0005 removed streets already stored (NDPA data minimisation). Consent is
+one required box (Terms, Privacy, running the waitlist and launch messages) plus an optional, separately
+recorded "news and offers" opt-in that members can change on their page. Salary stays required, with
+non-overlapping bands.
+
+**Place in line.** Everyone gets a place at sign-up; each friend who joins with their code and confirms their
+email moves them `PLACES_PER_INVITE` (100, in `packages/shared/src/waitlist.ts`) places up. That is the only
+invite reward the copy promises: no credit-limit claims until legal approves exact amounts and conditions.
+Disposable email domains can't join. Company facts (legal name, RC number, FCCPC line, support contacts,
+Terms/Privacy, launch month, first areas) live in `apps/web/src/content.ts` and stay hidden until filled.
+
+**Motion.** The logo is an SVG rebuilt from `mark.png` (`apps/web/src/brand/Logo.tsx`). It draws itself on for
+the splash and loading screens and keeps a sweep running while loading. Buttons spring on press and lift on hover
+with a tap ripple, copying and sharing burst confetti, numbers count up, and sections reveal on scroll
+(`apps/web/src/motion.tsx`, `motion.css`). All of it switches off under "reduce motion". The member pages follow a
+Bank9ja-style referral layout in CreditPay orange. The designer's sign-up screens keep their layout and only gain
+entrance and focus animations.
+
+The form asks for five things: full name, WhatsApp number, email, home address and monthly salary
+range (six bands, `SALARY_RANGES` in `packages/shared/src/waitlist.ts`). /admin and the CSV export break
+members down by salary range as well as location.
+
+The Home Address field follows the designer's format: "Street No. and Name, Area/Neighborhood, City, State."
+The server splits it into street, area, city and one of the 36 states or FCT, which the report
+groups by. An address with fewer than four parts, or a state it can't recognise, gets the designer's
+"address is incomplete" error.
+
+### Run it locally
+
+```
+# Real Workers runtime + local D1 (from your own terminal):
+cd apps/waitlist && cp .dev.vars.example .dev.vars && pnpm dev        # API on :8789
+# If workerd will not start on your machine, the same code on Node's SQLite:
+cd apps/waitlist && pnpm dev:node                                      # API on :8789, data in .local/
+# The site, with hot reload, proxied to the API:
+cd apps/web && pnpm dev                                                # http://127.0.0.1:4319
 ```
 
-`apps/customer` is the designer's onboarding flow. The server enforces the step order and only
-creates the user at the last step. BVN and NIN are never stored. The mock identity provider
-rejects numbers starting `000`; mock identity and SMS are refused when `ENVIRONMENT` is
-`production`. Colours, sizes and spacing are tokens in `apps/customer/src/styles.css`.
+Emails and SMS codes are printed in the API's console. With `dev:node`, the staff login is
+`admin@creditpay.local` / `LocalAdmin123!`. With `wrangler dev`, run `pnpm create-admin` first.
+Tests: `pnpm --filter @creditpay/waitlist test`. They run on an in-memory SQLite with the D1 migrations applied.
 
----
+### Going live
+
+1. `npx wrangler d1 create creditpay-waitlist`. Put the id into `env.production` in `apps/waitlist/wrangler.jsonc`.
+2. Fill in the `REPLACE_WITH_…` values there: domain, `VAPID_PUBLIC_KEY` from `pnpm vapid`, and the Termii base URL.
+3. Set the secrets with `wrangler secret put <NAME> --env production`:
+   - `INTERNAL_SERVICE_SECRET` (32+ characters)
+   - `RESEND_API_KEY`
+   - `VAPID_PRIVATE_KEY`
+   - `TERMII_API_KEY`
+4. Verify the sending domain in Resend. Register the Termii sender ID; approval can take days, and phone
+   verification shows "opens soon" until SMS is live.
+5. `pnpm --filter @creditpay/waitlist deploy`. This builds the site, applies the D1
+   migrations and deploys.
+6. Create staff logins:
+   `ADMIN_EMAIL=… ADMIN_NAME=… ADMIN_PASSWORD=… pnpm --filter @creditpay/waitlist create-admin -- --remote --env production`
+7. Schedule the reminder in `/admin` → Launch messages: "verify reminder", audience "unverified",
+   sent 48 hours before launch.
 
 ## Launch tracker
 
@@ -166,8 +256,6 @@ change — components reference tokens, not raw values.
 ## API (prefix `/api/v1`)
 
 **Auth** — `POST /auth/login` (User ID or email), `/auth/logout`
-**Onboarding** — `POST /onboarding`, `GET /onboarding`, `POST /onboarding/identity`,
-`/onboarding/otp/resend`, `/onboarding/otp/verify`, `/onboarding/complete`
 **Customer** — `GET /customers/me`, `/customers/me/dashboard`, `/customers/me/transactions`,
 `/customers/me/repayments`; `POST /purchases/authorise`; `GET /purchases/:id`, `/purchases`
 **Vendor** — `GET /vendor/profile`, `/vendor/transactions`, `/vendor/transfers`;

@@ -61,16 +61,22 @@ export const paginationSchema = z.object({
  * Auth
  * ------------------------------------------------------------------ */
 
-/** Customers sign in with their User ID; email works for every account. */
-export const loginSchema = z.union([
-  z.object({ email: emailSchema, password: z.string().min(1).max(128) }),
-  z.object({ userId: z.string().trim().min(1).max(40), password: z.string().min(1).max(128) }),
-]);
+export const registerSchema = z.object({
+  email: emailSchema,
+  phone: phoneSchema,
+  password: passwordSchema,
+  firstName: z.string().trim().min(1).max(80),
+  lastName: z.string().trim().min(1).max(80),
+  acceptedTerms: z.literal(true),
+  consentVersion: z.string().trim().min(1).max(20),
+});
 
-/* ------------------------------------------------------------------ *
- * Customer onboarding
- * ------------------------------------------------------------------ */
+export const loginSchema = z.object({
+  email: emailSchema,
+  password: z.string().min(1).max(128),
+});
 
+/** First name and surname, with spacing tidied. Used by the waitlist form. */
 export const fullNameSchema = z
   .string()
   .trim()
@@ -80,48 +86,7 @@ export const fullNameSchema = z
     message: "Enter your first name and surname",
   });
 
-/** "Street No. and Name, Area/Neighborhood, City, State." */
-export const addressSchema = z
-  .string()
-  .trim()
-  .max(240)
-  .refine((value) => value.replace(/\.$/, "").split(",").filter((part) => part.trim()).length >= 4, {
-    message: "Use the format: Street No. and Name, Area/Neighborhood, City, State",
-  });
-
-export const bvnSchema = z.string().regex(/^\d{11}$/, "BVN must be 11 digits");
-export const ninSchema = z.string().regex(/^\d{11}$/, "NIN must be 11 digits");
 export const otpSchema = z.string().regex(/^\d{6}$/, "Code must be 6 digits");
-export const pinSchema = z.string().regex(/^\d{4}$/, "PIN must be 4 digits");
-
-/** The rules shown on the sign-up screen, in order. The API enforces the same list. */
-export const PASSWORD_RULES = [
-  { label: "minimum of 8 characters", test: (value: string) => value.length >= 8 },
-  { label: "at least one uppercase", test: (value: string) => /[A-Z]/.test(value) },
-  { label: "at least one lowercase", test: (value: string) => /[a-z]/.test(value) },
-  { label: "at least one digit", test: (value: string) => /\d/.test(value) },
-  { label: "at least one special character (., #, &, *, etc)", test: (value: string) => /[^A-Za-z0-9\s]/.test(value) },
-] as const;
-
-export const customerPasswordSchema = z
-  .string()
-  .max(128)
-  .refine((value) => PASSWORD_RULES.every((rule) => rule.test(value)), {
-    message: "Password does not meet the requirements",
-  });
-
-export const startOnboardingSchema = z.object({
-  fullName: fullNameSchema,
-  phone: phoneSchema,
-  email: emailSchema,
-  address: addressSchema,
-  acceptedTerms: z.literal(true),
-  consentVersion: z.string().trim().min(1).max(20),
-});
-
-export const verifyIdentitySchema = z.object({ bvn: bvnSchema, nin: ninSchema });
-export const verifyOtpSchema = z.object({ code: otpSchema });
-export const completeOnboardingSchema = z.object({ password: customerPasswordSchema, pin: pinSchema });
 
 /* ------------------------------------------------------------------ *
  * Vendors (admin only)
@@ -256,9 +221,7 @@ export const nearbyVendorsSchema = z.object({
   limit: z.coerce.number().int().min(1).max(50).default(20),
 });
 
-export type StartOnboardingInput = z.infer<typeof startOnboardingSchema>;
-export type VerifyIdentityInput = z.infer<typeof verifyIdentitySchema>;
-export type CompleteOnboardingInput = z.infer<typeof completeOnboardingSchema>;
+export type RegisterInput = z.infer<typeof registerSchema>;
 export type LoginInput = z.infer<typeof loginSchema>;
 export type CreateVendorInput = z.infer<typeof createVendorSchema>;
 export type UpdateVendorInput = z.infer<typeof updateVendorSchema>;

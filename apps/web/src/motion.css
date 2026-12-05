@@ -1,0 +1,400 @@
+/* Motion: logo, press and hover reactions, bursts, reveals. Everything stops with reduced motion. */
+
+:root {
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --mark-orange: #f87901;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---------------- Logo ---------------- */
+
+.logo {
+  display: inline-flex;
+  align-items: flex-start;
+  height: var(--logo-h);
+  line-height: 0;
+}
+
+.logo-word {
+  height: calc(var(--logo-h) * 0.912);
+  width: auto;
+  margin: calc(var(--logo-h) * 0.137) 0 0 calc(var(--logo-h) * 0.11);
+  user-select: none;
+}
+
+.logo.is-light .logo-word {
+  filter: brightness(0) invert(1);
+}
+
+.logo-mark {
+  flex: none;
+  overflow: visible;
+}
+
+.logo-ring {
+  fill: var(--ink);
+}
+
+.logo-mark.is-light .logo-ring {
+  fill: #fff;
+}
+
+.logo-fan {
+  fill: var(--mark-orange);
+}
+
+.logo-mark.is-brand .logo-fan {
+  fill: #fff;
+}
+
+.logo-mark.is-brand .logo-trace {
+  stroke: var(--ink);
+}
+
+.logo-mark.is-light .logo-fan {
+  fill: #fff;
+  opacity: 0.92;
+}
+
+/* Draw-on: the outline traces itself in orange, the shapes fill, the trace fades. */
+.logo-trace {
+  fill: none;
+  stroke: var(--mark-orange);
+  stroke-width: 3;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation:
+    logo-draw 0.9s var(--ease-out) forwards,
+    logo-fade-out 0.45s 0.95s ease forwards;
+}
+
+.logo-mark.is-light .logo-trace {
+  stroke: #fff;
+}
+
+.logo-trace-fan {
+  animation-delay: 0.25s, 1.05s;
+}
+
+.logo-mark.is-draw .logo-ring,
+.logo-mark.is-loop .logo-ring,
+.logo-mark.is-draw .logo-fan,
+.logo-mark.is-loop .logo-fan {
+  opacity: 0;
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: logo-fill 0.5s 0.75s var(--ease-out) forwards;
+}
+
+.logo-mark.is-draw .logo-fan,
+.logo-mark.is-loop .logo-fan {
+  transform-origin: left center;
+  animation: logo-fan-pop 0.6s 0.9s var(--ease-spring) forwards;
+}
+
+/* While loading: a highlight keeps running round the ring. */
+.logo-sweep {
+  fill: none;
+  stroke: var(--mark-orange);
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 0.14 0.86;
+  opacity: 0;
+  animation:
+    logo-fade-in 0.3s 1.4s forwards,
+    logo-sweep 1.5s 1.4s linear infinite;
+}
+
+.logo.is-draw .logo-word,
+.logo.is-loop .logo-word {
+  clip-path: inset(0 100% 0 0);
+  transform: translateX(-8px);
+  animation: logo-word-in 0.6s 1.05s var(--ease-out) forwards;
+}
+
+@keyframes logo-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes logo-fill {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes logo-fan-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes logo-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes logo-fade-in {
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes logo-sweep {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes logo-word-in {
+  to {
+    clip-path: inset(0 0 0 0);
+    transform: none;
+  }
+}
+
+.logo-loader {
+  min-height: 70vh;
+  min-height: 70dvh;
+  display: grid;
+  place-items: center;
+}
+
+.logo-loader.is-light {
+  min-height: 100vh;
+  min-height: 100dvh;
+  background: linear-gradient(160deg, #f7a12a, #ee8e06 55%, #d96f00);
+}
+
+/* ---------------- Press and hover reactions ---------------- */
+
+.btn,
+.a-primary,
+.a-secondary,
+.press {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+  transition:
+    transform 0.4s var(--ease-spring),
+    box-shadow 0.25s ease,
+    background-color 0.2s ease,
+    color 0.2s ease;
+}
+
+.btn:active:not(:disabled),
+.a-primary:active:not(:disabled),
+.a-secondary:active:not(:disabled),
+.press:active:not(:disabled) {
+  transform: scale(0.96);
+  transition-duration: 0.12s;
+}
+
+@media (hover: hover) {
+  .btn:hover:not(:disabled),
+  .a-primary:hover:not(:disabled),
+  .press:hover:not(:disabled) {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 24px -10px rgba(217, 111, 0, 0.55);
+  }
+
+  .btn:active:not(:disabled),
+  .a-primary:active:not(:disabled),
+  .press:active:not(:disabled) {
+    transform: translateY(0) scale(0.97);
+  }
+}
+
+.ripple {
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.22;
+  transform: scale(0);
+  pointer-events: none;
+  animation: ripple 0.6s var(--ease-out) forwards;
+}
+
+@keyframes ripple {
+  to {
+    transform: scale(1);
+    opacity: 0;
+  }
+}
+
+/* ---------------- Bursts ---------------- */
+
+.burst-piece {
+  position: fixed;
+  z-index: 1000;
+  width: 8px;
+  height: 11px;
+  border-radius: 2px;
+  pointer-events: none;
+}
+
+.burst-piece.is-round {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+/* ---------------- Entrances ---------------- */
+
+[data-reveal] {
+  opacity: 0;
+  transform: translateY(22px);
+  transition:
+    opacity 0.6s var(--ease-out),
+    transform 0.8s var(--ease-out);
+  transition-delay: calc(var(--i, 0) * 80ms);
+}
+
+[data-reveal].is-in {
+  opacity: 1;
+  transform: none;
+}
+
+.stagger > * {
+  animation: rise 0.55s var(--ease-out) both;
+  animation-delay: calc(var(--i, 0) * 55ms);
+}
+
+.pop-in {
+  animation: pop 0.55s var(--ease-spring) both;
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+
+@keyframes wiggle {
+  0%,
+  100% {
+    transform: rotate(0);
+  }
+  25% {
+    transform: rotate(-8deg);
+  }
+  75% {
+    transform: rotate(8deg);
+  }
+}
+
+@keyframes shine {
+  0%,
+  60% {
+    transform: translateX(-120%) skewX(-20deg);
+  }
+  100% {
+    transform: translateX(220%) skewX(-20deg);
+  }
+}
+
+@keyframes pulse-ring {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.7;
+  }
+  100% {
+    transform: scale(2.2);
+    opacity: 0;
+  }
+}
+
+@keyframes wave-out {
+  0% {
+    opacity: 0;
+    transform: translateX(-4px) scale(0.85);
+  }
+  40% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(6px) scale(1.1);
+  }
+}
+
+@keyframes check-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0s !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
+    scroll-behavior: auto !important;
+  }
+
+  [data-reveal] {
+    opacity: 1;
+    transform: none;
+  }
+
+  .logo-trace,
+  .logo-sweep {
+    display: none;
+  }
+}

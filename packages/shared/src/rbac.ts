@@ -50,6 +50,11 @@ export const PERMISSIONS = [
   "staff.manage",
   "audit.read",
   "settings.manage",
+  // pre-launch waitlist
+  "waitlist.read",
+  "waitlist.notify",
+  /** Release a member's registered phone so they can move to a new one. */
+  "waitlist.devices",
   // vendor self-service
   "vendor.self.read",
   "vendor.self.update_profile",
@@ -79,6 +84,9 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "customer.read",
     "transfer.read",
     "audit.read",
+    "waitlist.read",
+    "waitlist.notify",
+    "waitlist.devices",
   ],
   credit_officer: [
     "credit.application.review",
@@ -97,7 +105,7 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     "credit.read",
     "customer.read",
   ],
-  customer_support: ["customer.read", "credit.read", "vendor.read", "transfer.read"],
+  customer_support: ["customer.read", "credit.read", "vendor.read", "transfer.read", "waitlist.read", "waitlist.devices"],
   vendor_owner: [
     "vendor.self.read",
     "vendor.self.update_profile",

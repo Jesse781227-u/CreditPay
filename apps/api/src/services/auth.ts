@@ -1,6 +1,7 @@
-import { eq, sql } from "drizzle-orm";
+import { eq, or } from "drizzle-orm";
 import type { Database, DbLike } from "@creditpay/database";
 import {
+  consentRecords,
   sessions,
   userProfiles,
   users,
@@ -8,12 +9,14 @@ import {
 } from "@creditpay/database";
 import {
   DomainError,
+  newReference,
   randomToken,
   type LoginInput,
+  type RegisterInput,
 } from "@creditpay/shared";
 import type { AppConfig, AuthUser } from "../config";
-import { sha256Hex, verifyPassword } from "../lib/crypto";
-import { rolesForUser } from "./vendors";
+import { hashPassword, sha256Hex, verifyPassword } from "../lib/crypto";
+import { assignRole, rolesForUser } from "./vendors";
 
 export interface AuthResult {
   token: string;
@@ -21,7 +24,6 @@ export interface AuthResult {
   user: {
     id: string;
     reference: string;
-    loginId: string | null;
     email: string;
     phone: string;
     status: string;
@@ -31,7 +33,7 @@ export interface AuthResult {
   };
 }
 
-export async function issueSession(
+async function issueSession(
   db: DbLike,
   userId: string,
   config: AppConfig,
@@ -50,19 +52,75 @@ export async function issueSession(
   return { token, expiresAt };
 }
 
+export async function register(
+  db: Database,
+  config: AppConfig,
+  input: RegisterInput,
+  meta: { ip?: string | null; userAgent?: string | null } = {},
+): Promise<AuthResult> {
+  const [existing] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(or(eq(users.email, input.email), eq(users.phone, input.phone)))
+    .limit(1);
+  if (existing) throw new DomainError("CONFLICT", "An account with this email or phone exists");
+
+  const passwordHash = await hashPassword(input.password);
+
+  return db.transaction(async (tx) => {
+    const [user] = await tx
+      .insert(users)
+      .values({
+        reference: newReference("CUS"),
+        email: input.email,
+        phone: input.phone,
+        passwordHash,
+        status: "PENDING_VERIFICATION",
+      })
+      .returning();
+    if (!user) throw new DomainError("INTERNAL", "Account could not be created");
+
+    await tx.insert(userProfiles).values({
+      userId: user.id,
+      firstName: input.firstName,
+      lastName: input.lastName,
+    });
+    await tx.insert(consentRecords).values({
+      userId: user.id,
+      consentType: "terms_and_data_processing",
+      consentVersion: input.consentVersion,
+      ip: meta.ip ?? null,
+    });
+    await assignRole(tx, user.id, "customer");
+
+    const session = await issueSession(tx, user.id, config, meta);
+
+    return {
+      token: session.token,
+      expiresAt: session.expiresAt,
+      user: {
+        id: user.id,
+        reference: user.reference,
+        email: user.email,
+        phone: user.phone,
+        status: user.status,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        roles: ["customer"],
+      },
+    };
+  });
+}
+
 export async function login(
   db: Database,
   config: AppConfig,
   input: LoginInput,
   meta: { ip?: string | null; userAgent?: string | null } = {},
 ): Promise<AuthResult> {
-  const [user] = await db.select().from(users).where(
-      "email" in input
-        ? eq(users.email, input.email)
-        : sql`lower(${users.loginId}) = ${input.userId.toLowerCase()}`,
-    ).limit(1);
-  // Constant-ish response: never reveal whether the account exists.
-  if (!user) throw new DomainError("UNAUTHENTICATED", "Invalid login details");
+  const [user] = await db.select().from(users).where(eq(users.email, input.email)).limit(1);
+  // Constant-ish response: never reveal whether the email exists.
+  if (!user) throw new DomainError("UNAUTHENTICATED", "Invalid email or password");
   if (user.status === "SUSPENDED" || user.status === "CLOSED") {
     throw new DomainError("FORBIDDEN", "This account is not available");
   }
@@ -81,7 +139,7 @@ export async function login(
         updatedAt: new Date(),
       })
       .where(eq(users.id, user.id));
-    throw new DomainError("UNAUTHENTICATED", "Invalid login details");
+    throw new DomainError("UNAUTHENTICATED", "Invalid email or password");
   }
 
   const [profile] = await db
@@ -103,7 +161,6 @@ export async function login(
       user: {
         id: user.id,
         reference: user.reference,
-        loginId: user.loginId,
         email: user.email,
         phone: user.phone,
         status: user.status,
@@ -156,4 +213,13 @@ export async function authenticate(db: DbLike, token: string): Promise<AuthUser 
     status: row.user.status,
     vendorId: vendor[0]?.vendorId ?? null,
   };
+}
+
+export async function verifyPhone(db: Database, userId: string): Promise<void> {
+  await db.transaction(async (tx) => {
+    await tx
+      .update(users)
+      .set({ phoneVerifiedAt: new Date(), status: "ACTIVE", updatedAt: new Date() })
+      .where(eq(users.id, userId));
+  });
 }

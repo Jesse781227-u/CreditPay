@@ -1,0 +1,1 @@
+ALTER TABLE `waitlist_members` ADD `salary_range` text DEFAULT 'unknown' NOT NULL;

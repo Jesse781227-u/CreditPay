@@ -1,0 +1,38 @@
+{
+  "name": "@creditpay/waitlist",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler d1 migrations apply DB --local && wrangler dev --port 8789 --test-scheduled",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate:local": "wrangler d1 migrations apply DB --local",
+    "db:migrate:remote": "wrangler d1 migrations apply DB --remote",
+    "deploy": "pnpm --filter @creditpay/web build && wrangler d1 migrations apply DB --remote --env production && wrangler deploy --env production",
+    "create-admin": "node scripts/create-admin.mjs",
+    "setup-local": "node scripts/setup-local.mjs",
+    "vapid": "node scripts/vapid-keys.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "dev:node": "vite-node dev/local.ts"
+  },
+  "dependencies": {
+    "@block65/webcrypto-web-push": "2.0.0",
+    "@creditpay/shared": "workspace:*",
+    "@hono/zod-validator": "^0.4.2",
+    "drizzle-orm": "^0.38.3",
+    "hono": "^4.6.14",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20241218.0",
+    "@types/node": "^22.10.2",
+    "drizzle-kit": "^0.30.1",
+    "miniflare": "^4.20260730.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
+    "wrangler": "^4.171.0",
+    "vite-node": "^2.1.8"
+  }
+}

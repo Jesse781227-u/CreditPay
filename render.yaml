@@ -1,0 +1,40 @@
+# Hosted preview of the pre-launch site (landing page, /app, /admin) on Render.
+# It runs the waitlist on Node (apps/waitlist/dev/local.ts) with the same routes and SQL as the
+# Cloudflare Worker, on SQLite instead of D1. Production stays on Cloudflare (`pnpm --filter @creditpay/waitlist deploy`).
+#
+# The free plan has no disk: sign-ups are wiped on every deploy or restart, and the service
+# sleeps after 15 idle minutes. To keep data, switch to plan: starter and uncomment the disk.
+services:
+  - type: web
+    name: creditpay-preview
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @creditpay/web build
+    startCommand: pnpm --filter @creditpay/waitlist dev:node
+    healthCheckPath: /
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: HOST
+        value: 0.0.0.0
+      - key: DATA_DIR
+        value: /tmp/creditpay
+      - key: INTERNAL_SERVICE_SECRET
+        generateValue: true
+      # Staff login for /admin, entered in the dashboard when the Blueprint is created.
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      # Optional. Without both, confirmation emails are printed to the service logs instead of sent.
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM
+        sync: false
+    # disk:
+    #   name: waitlist-data
+    #   mountPath: /var/data
+    #   sizeGB: 1
+    # (then set DATA_DIR to /var/data)

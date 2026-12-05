@@ -1,0 +1,56 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // The pre-launch site: landing page, the waitlist app (/app) and the staff report (/admin).
+  // Kept apart from creditpay-api so it runs on D1 alone; the financial core stays on Postgres.
+  "name": "creditpay-waitlist",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "creditpay-waitlist",
+      // `npx wrangler d1 create creditpay-waitlist` prints the real id. Local dev ignores it.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "observability": { "enabled": true },
+  "triggers": { "crons": ["* * * * *"] },
+  "vars": {
+    "ENVIRONMENT": "local",
+    "PUBLIC_URL": "http://127.0.0.1:8789",
+    "EMAIL_FROM": "CreditPay <hello@REPLACE_WITH_YOUR_DOMAIN>",
+    "VAPID_SUBJECT": "mailto:hello@REPLACE_WITH_YOUR_DOMAIN"
+  },
+  "env": {
+    // `wrangler deploy --env production`. Bindings and vars are not inherited, so they repeat here.
+    // Secrets: wrangler secret put <NAME> --env production
+    //   INTERNAL_SERVICE_SECRET (32+ chars), RESEND_API_KEY, VAPID_PRIVATE_KEY, TERMII_API_KEY
+    "production": {
+      "name": "creditpay-waitlist",
+      "assets": { "directory": "../web/dist", "binding": "ASSETS" },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "creditpay-waitlist",
+          "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+          "migrations_dir": "migrations"
+        }
+      ],
+      "vars": {
+        "ENVIRONMENT": "production",
+        "PUBLIC_URL": "https://REPLACE_WITH_YOUR_DOMAIN",
+        "EMAIL_FROM": "CreditPay <hello@REPLACE_WITH_YOUR_DOMAIN>",
+        "VAPID_SUBJECT": "mailto:hello@REPLACE_WITH_YOUR_DOMAIN",
+        "VAPID_PUBLIC_KEY": "REPLACE_WITH_OUTPUT_OF_pnpm_vapid",
+        "TERMII_SENDER_ID": "CreditPay",
+        "TERMII_BASE_URL": "https://REPLACE_WITH_TERMII_BASE_URL"
+      }
+    }
+  }
+}

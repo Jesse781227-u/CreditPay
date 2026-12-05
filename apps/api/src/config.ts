@@ -45,6 +45,5 @@ export interface AppDependencies {
   config: AppConfig;
   payments: import("./integrations/payments/provider").PaymentProvider;
   identity: import("./integrations/identity/provider").IdentityProvider;
-  sms: import("./integrations/sms/provider").SmsProvider;
   clock?: () => Date;
 }

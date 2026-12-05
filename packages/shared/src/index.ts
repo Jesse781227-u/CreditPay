@@ -5,3 +5,4 @@ export * from "./rbac";
 export * from "./states";
 export * from "./schemas";
 export * from "./privacy";
+export * from "./waitlist";

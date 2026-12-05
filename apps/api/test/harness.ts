@@ -1,4 +1,4 @@
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync } from "node:fs";
 import { PGlite } from "@electric-sql/pglite";
 import { drizzle } from "drizzle-orm/pglite";
 import type { Database } from "@creditpay/database";
@@ -17,7 +17,6 @@ import {
 import type { AppConfig, AppDependencies, AuthUser } from "../src/config";
 import { hashPassword } from "../src/lib/crypto";
 import { MockIdentityProvider } from "../src/integrations/identity/mock";
-import { MockSmsProvider } from "../src/integrations/sms/mock";
 import { MockPaymentProvider } from "../src/integrations/payments/mock";
 import type { PaymentProvider } from "../src/integrations/payments/provider";
 import { buildApp } from "../src/app";
@@ -30,7 +29,7 @@ import {
   verifyBusiness,
 } from "../src/services/vendors";
 
-const MIGRATIONS = new URL("../../../packages/database/migrations/", import.meta.url);
+const MIGRATION_PATH = new URL("../../../packages/database/migrations/0000_init.sql", import.meta.url);
 
 export const TEST_PASSWORD = "Password123!";
 /** 32 zero bytes, base64. Test-only key. */
@@ -56,7 +55,6 @@ export interface TestContext {
   deps: AppDependencies;
   payments: MockPaymentProvider;
   identity: MockIdentityProvider;
-  sms: MockSmsProvider;
   app: ReturnType<typeof buildApp>;
   close: () => Promise<void>;
 }
@@ -66,17 +64,15 @@ export async function createTestContext(
 ): Promise<TestContext> {
   const client = new PGlite();
   await client.waitReady;
-  for (const file of readdirSync(MIGRATIONS).filter((name) => name.endsWith(".sql")).sort()) {
-    await client.exec(readFileSync(new URL(file, MIGRATIONS), "utf8"));
-  }
+  const sql = readFileSync(MIGRATION_PATH, "utf8");
+  await client.exec(sql);
 
   const db = drizzle(client, { schema }) as unknown as Database;
   const payments = (options.payments as MockPaymentProvider) ?? new MockPaymentProvider(TEST_WEBHOOK_SECRET);
   const identity =
     options.identity ??
     new MockIdentityProvider({ "0123456789": "ADEOLA SUPERMARKET LIMITED" });
-  const sms = new MockSmsProvider();
-  const deps: AppDependencies = { db, config: TEST_CONFIG, payments, identity, sms };
+  const deps: AppDependencies = { db, config: TEST_CONFIG, payments, identity };
   const app = buildApp(deps);
 
   return {
@@ -85,7 +81,6 @@ export async function createTestContext(
     deps,
     payments,
     identity,
-    sms,
     app,
     close: async () => {
       await client.close();
