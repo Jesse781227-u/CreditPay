@@ -3,6 +3,7 @@
   // The pre-launch site: landing page, the waitlist app (/app) and the staff report (/admin).
   // Kept apart from creditpay-api so it runs on D1 alone; the financial core stays on Postgres.
   "name": "creditpay-waitlist",
+  "account_id": "8eafc31757bb0c1aca415d022117e752",
   "main": "src/index.ts",
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
@@ -25,7 +26,7 @@
     "ENVIRONMENT": "local",
     "PUBLIC_URL": "http://127.0.0.1:8789",
     "EMAIL_FROM": "CreditPay <hello@REPLACE_WITH_YOUR_DOMAIN>",
-    "VAPID_SUBJECT": "mailto:hello@REPLACE_WITH_YOUR_DOMAIN"
+    "VAPID_SUBJECT": "https://creditpay-waitlist.creditpay.workers.dev"
   },
   "env": {
     // `wrangler deploy --env production`. Bindings and vars are not inherited, so they repeat here.
@@ -33,21 +34,24 @@
     //   INTERNAL_SERVICE_SECRET (32+ chars), RESEND_API_KEY, VAPID_PRIVATE_KEY, TERMII_API_KEY
     "production": {
       "name": "creditpay-waitlist",
+      // Served at creditpay-waitlist.creditpay.workers.dev until a custom domain is added.
+      "workers_dev": true,
+      "preview_urls": false,
       "assets": { "directory": "../web/dist", "binding": "ASSETS" },
       "d1_databases": [
         {
           "binding": "DB",
           "database_name": "creditpay-waitlist",
-          "database_id": "REPLACE_WITH_D1_DATABASE_ID",
+          "database_id": "31dcd4de-f9bc-4468-81be-956be61db2cd",
           "migrations_dir": "migrations"
         }
       ],
       "vars": {
         "ENVIRONMENT": "production",
-        "PUBLIC_URL": "https://REPLACE_WITH_YOUR_DOMAIN",
+        "PUBLIC_URL": "https://creditpay-waitlist.creditpay.workers.dev",
         "EMAIL_FROM": "CreditPay <hello@REPLACE_WITH_YOUR_DOMAIN>",
-        "VAPID_SUBJECT": "mailto:hello@REPLACE_WITH_YOUR_DOMAIN",
-        "VAPID_PUBLIC_KEY": "REPLACE_WITH_OUTPUT_OF_pnpm_vapid",
+        "VAPID_SUBJECT": "https://creditpay-waitlist.creditpay.workers.dev",
+        "VAPID_PUBLIC_KEY": "BPNFi9wKELDCStUpYojPmcDZyqQP33w_37cPIzPNFDrLVHxpfbyPx8Rx7irN7_fETGBjYpZ8K2t2HFA9c8Gso0U",
         "TERMII_SENDER_ID": "CreditPay",
         "TERMII_BASE_URL": "https://REPLACE_WITH_TERMII_BASE_URL"
       }

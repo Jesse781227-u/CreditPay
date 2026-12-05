@@ -147,6 +147,21 @@ function DetailsScreen({ onBack, onDone }: { onBack: () => void; onDone: () => v
   const [error, setError] = useState<ReactNode>(null);
   const [busy, setBusy] = useState(false);
 
+  // A code kept from an old link may belong to an account that no longer exists. Drop it quietly
+  // rather than stopping the sign-up; a code the person types themselves is still checked.
+  useEffect(() => {
+    const code = referral.get();
+    if (!code) return;
+    void waitlist
+      .referrer(code)
+      .then((found) => {
+        if (found.firstName) return;
+        referral.clear();
+        setForm((current) => (current.referralCode === code ? { ...current, referralCode: "" } : current));
+      })
+      .catch(() => undefined);
+  }, []);
+
   const problems: Problems = {
     fullName: fullNameSchema.safeParse(form.fullName).success ? null : "Enter your first name and surname.",
     phone: phoneSchema.safeParse(form.phone).success

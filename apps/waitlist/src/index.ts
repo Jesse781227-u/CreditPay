@@ -1,4 +1,4 @@
-import { absoluteShareMeta } from "./lib/share-meta";
+import { servePage } from "./lib/share-meta";
 import { PhotonAddressLookup } from "./integrations/address/photon";
 import { createApp } from "./app";
 import type { Config, Deps } from "./config";
@@ -33,7 +33,7 @@ export interface Env {
 /** The page with full links in its share-preview tags (see lib/share-meta.ts). */
 async function withShareMeta(response: Response, env: Env, url: URL): Promise<Response> {
   if (!(response.headers.get("content-type") ?? "").includes("text/html")) return response;
-  const html = absoluteShareMeta(await response.text(), env.ENVIRONMENT === "local" ? url.origin : env.PUBLIC_URL);
+  const html = servePage(await response.text(), env.ENVIRONMENT === "local" ? url.origin : env.PUBLIC_URL, url);
   return new Response(html, { status: response.status, headers: response.headers });
 }
 

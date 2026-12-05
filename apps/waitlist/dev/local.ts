@@ -12,7 +12,7 @@ import { ResendEmailProvider } from "../src/integrations/email/resend";
 import { MockPushSender, WebPushSender } from "../src/integrations/push/sender";
 import { MockSmsProvider } from "../src/integrations/sms/mock";
 import { hashPassword } from "../src/lib/crypto";
-import { absoluteShareMeta } from "../src/lib/share-meta";
+import { servePage } from "../src/lib/share-meta";
 import { dispatchNotifications } from "../src/services/campaigns";
 import { migrate, sqliteD1 } from "./sqlite-d1";
 
@@ -102,7 +102,7 @@ createServer(async (req, res) => {
       return;
     }
     const type = TYPES[extname(file)] ?? "application/octet-stream";
-    const body = extname(file) === ".html" ? absoluteShareMeta(readFileSync(file, "utf8"), publicUrl) : readFileSync(file);
+    const body = extname(file) === ".html" ? servePage(readFileSync(file, "utf8"), publicUrl, url) : readFileSync(file);
     res.writeHead(200, { "content-type": type }).end(body);
     return;
   }

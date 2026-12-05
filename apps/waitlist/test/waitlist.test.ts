@@ -234,12 +234,6 @@ describe("verification", () => {
 describe("notifications", () => {
   const staffToken = ([role]: string[]) => signInStaff(ctx, role as string);
 
-  async function verifyEverything(token: string) {
-    await call("POST", "/waitlist/link", undefined, { token: linkToken(ctx.email.sent.at(-1)!.text) });
-    await call("POST", "/waitlist/me/phone/send", token);
-    await call("POST", "/waitlist/me/phone/verify", token, { code: lastCode() });
-  }
-
   it("sends the 48-hour reminder to everyone by email and push, exactly once", async () => {
     const ada = await join();
     await join({ fullName: "Ben Eze", email: "ben@example.ng", phone: "08055554444" });

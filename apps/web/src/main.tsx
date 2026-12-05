@@ -6,18 +6,17 @@ import "./motion.css";
 import App from "./App";
 import { referral } from "./api";
 // Listens for Chrome's install prompt from the first moment, before React renders.
-import "./install";
+import { carryReferralIntoInstall } from "./install";
 import { installPressRipples } from "./motion";
 
-// Keep the referral code from a shared link, then tidy the address bar.
+// Keep the referral code from a shared link. It also stays in the address bar: people who open the
+// link inside WhatsApp or Instagram are told to reopen it in Chrome or Safari, and the code has to
+// travel with it. (Those in-app browsers have their own storage.)
 {
-  const params = new URLSearchParams(location.search);
-  const ref = params.get("ref")?.trim().toUpperCase();
+  const ref = new URLSearchParams(location.search).get("ref")?.trim().toUpperCase();
   if (ref && /^[0-9A-Z]{7}$/.test(ref)) {
     referral.set(ref);
-    params.delete("ref");
-    const query = params.toString();
-    history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}${location.hash}`);
+    carryReferralIntoInstall(ref);
   }
 }
 
