@@ -88,6 +88,15 @@ export interface ParsedAddress {
   state: NigerianState;
 }
 
+/** Where CreditPay opens first. Only addresses in these states can join the waitlist for now. */
+export const LAUNCH_STATES: readonly NigerianState[] = ["Oyo"];
+export const LAUNCH_AREA_NAME = "Oyo State";
+export const OUTSIDE_LAUNCH_AREA_ERROR = `CreditPay is starting in ${LAUNCH_AREA_NAME} only for now. We'll open in other states later.`;
+export const inLaunchArea = (state: string): boolean => (LAUNCH_STATES as readonly string[]).includes(state);
+
+/** Every approved member starts with this spending limit, in naira. */
+export const BASE_SPENDING_LIMIT_NAIRA = 40_000;
+
 export const ADDRESS_FORMAT_ERROR = "Enter your area, city and state, e.g. Bodija, Ibadan, Oyo State.";
 export const ADDRESS_STATE_ERROR = "We couldn't find that state. End with your state, e.g. Oyo State.";
 
@@ -178,7 +187,7 @@ export const joinWaitlistSchema = z.object({
   fullName: fullNameSchema,
   email: emailSchema.refine((email) => !isDisposableEmail(email), { message: DISPOSABLE_EMAIL_MESSAGE }),
   phone: phoneSchema,
-  address: homeAddressSchema,
+  address: homeAddressSchema.refine((address) => inLaunchArea(address.state), { message: OUTSIDE_LAUNCH_AREA_ERROR }),
   salaryRange: salaryRangeSchema,
   referralCode: z
     .string()

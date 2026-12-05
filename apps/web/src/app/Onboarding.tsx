@@ -1,5 +1,15 @@
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { REFERRAL_CODE_PATTERN, SALARY_RANGES, emailSchema, fullNameSchema, homeAddressSchema, phoneSchema } from "@creditpay/shared";
+import {
+  LAUNCH_AREA_NAME,
+  OUTSIDE_LAUNCH_AREA_ERROR,
+  REFERRAL_CODE_PATTERN,
+  SALARY_RANGES,
+  emailSchema,
+  fullNameSchema,
+  homeAddressSchema,
+  inLaunchArea,
+  phoneSchema,
+} from "@creditpay/shared";
 import hero from "../assets/hero.jpg";
 import { ApiError, referral, waitlist, type AddressSuggestion } from "../api";
 import { Logo } from "../brand/Logo";
@@ -96,8 +106,8 @@ function Intro({ onNext }: { onNext: () => void }) {
       <h1>Your everyday purchases, covered beyond payday.</h1>
       <p className="a-intro-lede">
         {referrer
-          ? `${referrer} invited you. Join the waitlist so we bring partner stores to your area first.`
-          : "Join the waitlist. We open first where the most people join, so bring your area."}
+          ? `${referrer} invited you. CreditPay is starting in ${LAUNCH_AREA_NAME}. Join the waitlist so we bring partner stores to your area first.`
+          : `CreditPay is starting in ${LAUNCH_AREA_NAME}. Join the waitlist: we open first in the areas where the most people join.`}
       </p>
       <img className="a-intro-art" src={hero} alt="" width={328} height={328} />
       <div className="a-foot">
@@ -169,13 +179,8 @@ function DetailsScreen({ onBack, onDone }: { onBack: () => void; onDone: () => v
       : "Check your WhatsApp number. Nigerian numbers have 11 digits starting with 0, e.g. 0803 123 4567.",
     email: emailSchema.safeParse(form.email).success ? null : "Enter your email, e.g. you@example.com.",
     // A picked suggestion, or a typed "Area, City, State" when the list hasn't got their address.
-    address: picked
-      ? null
-      : homeAddressSchema.safeParse(form.address).success
-        ? null
-        : form.address.trim()
-          ? "Pick your address from the list, or write it as Area, City, State (e.g. Bodija, Ibadan, Oyo State)."
-          : "Enter your home address.",
+    // Oyo State only for now: an address elsewhere is turned away here, before the form is sent.
+    address: addressProblem(form.address, picked),
     referralCode:
       form.referralCode.trim() === "" || REFERRAL_CODE_PATTERN.test(form.referralCode.trim().toUpperCase())
         ? null
@@ -350,4 +355,13 @@ function DetailsScreen({ onBack, onDone }: { onBack: () => void; onDone: () => v
       </div>
     </Screen>
   );
+}
+
+function addressProblem(typed: string, picked: AddressSuggestion | null): string | null {
+  if (picked) return inLaunchArea(picked.state) ? null : OUTSIDE_LAUNCH_AREA_ERROR;
+  const parsed = homeAddressSchema.safeParse(typed);
+  if (parsed.success) return inLaunchArea(parsed.data.state) ? null : OUTSIDE_LAUNCH_AREA_ERROR;
+  return typed.trim()
+    ? "Pick your address from the list, or write it as Area, City, State (e.g. Bodija, Ibadan, Oyo State)."
+    : "Enter your home address.";
 }

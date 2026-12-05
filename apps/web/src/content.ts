@@ -1,4 +1,4 @@
-import { PLACES_PER_INVITE } from "@creditpay/shared";
+import { BASE_SPENDING_LIMIT_NAIRA, LAUNCH_AREA_NAME, PLACES_PER_INVITE } from "@creditpay/shared";
 
 /**
  * Facts and promises shown on the site, kept in one file so legal and compliance can review them together.
@@ -20,7 +20,14 @@ export const COMPANY = {
   privacyUrl: "",
 };
 
+/** Every approved member starts here. */
+export const SPENDING = {
+  baseLimit: `₦${new Intl.NumberFormat("en-NG").format(BASE_SPENDING_LIMIT_NAIRA)}`,
+};
+
 export const LAUNCH = {
+  /** Where CreditPay opens first. Only addresses here can join for now. */
+  region: LAUNCH_AREA_NAME,
   /** e.g. "March 2027". Empty: the FAQ says we'll email 48 hours before. */
   month: "",
   /** Neighbourhoods opening first, e.g. ["Bodija", "Ring Road", "Yaba"]. Empty: not shown. */

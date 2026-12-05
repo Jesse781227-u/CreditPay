@@ -7,16 +7,16 @@ import { onLink } from "../router";
 import { Logo, LogoMark } from "../brand/Logo";
 import { Icon as Glyph, LaurelArt, Medal } from "../icons";
 import { reducedMotion, useReveal } from "../motion";
-import { COMPANY, ID_DATA_PROMISE, LAUNCH, REWARD } from "../content";
+import { COMPANY, ID_DATA_PROMISE, LAUNCH, REWARD, SPENDING } from "../content";
 import "./landing.css";
 
 const STEPS = [
   {
     title: "Get your spending limit",
-    body: "Sign up with your BVN, NIN and job details. We review them and set a limit for you.",
+    body: `Sign up with your BVN, NIN and job details. We review them and give you a spending limit, starting at ${SPENDING.baseLimit}.`,
   },
   {
-    title: "Shop at a CreditPay store",
+    title: "Shop at a CreditPay approved store",
     body: "The cashier enters the amount. You check it in the app and approve with your 4-digit PIN.",
   },
   {
@@ -49,7 +49,8 @@ const REASONS = [
 ] as const;
 
 const FAQ = [
-  { q: "Who can use CreditPay?", a: "Salaried workers in Nigeria." },
+  { q: "Who can use CreditPay?", a: `Salaried workers living in ${LAUNCH.region}. We're starting there and will open in other states later.` },
+  { q: "How much can I spend?", a: `Spending limits start at ${SPENDING.baseLimit}.` },
   {
     q: "When does it launch?",
     a: LAUNCH.month ? `${LAUNCH.month}. We'll email you 48 hours before.` : "We'll email you 48 hours before we open.",
@@ -288,10 +289,12 @@ export default function Landing() {
           <span className="l-blob b1" aria-hidden="true" />
           <div className="l-hero-inner">
             <div className="l-hero-copy">
-              {referrer && (
+              {referrer ? (
                 <p className="l-chip is-invite">
                   <span aria-hidden="true">👋</span> {referrer} invited you
                 </p>
+              ) : (
+                <p className="l-chip">Launching first in {LAUNCH.region}</p>
               )}
               <h1>
                 Your everyday purchases, covered{" "}
@@ -303,8 +306,8 @@ export default function Landing() {
                 </span>
               </h1>
               <p className="l-lede">
-                Buy what you need at approved stores near you. Approve with your PIN at the till, then pay it back after
-                payday.
+                Buy what you need at approved stores near you, with limits from {SPENDING.baseLimit}. Approve with your PIN at
+                the till, then pay it back after payday. Now in {LAUNCH.region}.
               </p>
               <div className="l-actions">
                 <a className="btn l-btn-light" href={cta.href} onClick={join}>

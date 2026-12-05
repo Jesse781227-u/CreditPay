@@ -66,7 +66,7 @@ export function AddressField({ value, picked, error, onType, onPick, onBlur }: P
   };
 
   const showList = open && !picked && value.trim().length >= 3;
-  const note = error ?? (picked ? `We'll save: ${picked.area}, ${picked.city}, ${picked.state}` : "Start typing and pick your address from the list.");
+  const note = error ?? (picked ? `We'll save: ${picked.area}, ${picked.city}, ${picked.state}` : "We're starting in Oyo State only. Start typing and pick your address from the list.");
 
   return (
     <div className="a-field a-address">
@@ -82,7 +82,7 @@ export function AddressField({ value, picked, error, onType, onPick, onBlur }: P
           aria-invalid={Boolean(error)}
           aria-describedby={`${id}-note`}
           autoComplete="off"
-          placeholder="e.g. 27 Allen Avenue, Ikeja"
+          placeholder="e.g. 27 Ring Road, Ibadan"
           maxLength={160}
           value={value}
           onChange={(event) => {

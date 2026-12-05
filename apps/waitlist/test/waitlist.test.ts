@@ -18,7 +18,7 @@ const ADA = {
   fullName: "Ada  Obi",
   email: "Ada@Example.ng",
   phone: "0803 123 4567",
-  address: "No. 27 Allen  Avenue, allen avenue,  ikeja , Lagos State.",
+  address: "No. 27 Ring  Road, ring road,  ibadan , Oyo State.",
   salaryRange: "250k_500k",
   acceptedTerms: true,
   consentVersion: "waitlist-1",
@@ -95,9 +95,9 @@ describe("joining the waitlist", () => {
     const joined = await join();
     expect(joined.member).toMatchObject({
       firstName: "Ada",
-      state: "Lagos",
-      city: "Ikeja",
-      area: "Allen Avenue",
+      state: "Oyo",
+      city: "Ibadan",
+      area: "Ring Road",
       referrals: { joined: 0 },
     });
     expect(joined.member.referralCode).toMatch(/^[0-9A-Z]{7}$/);
@@ -108,7 +108,7 @@ describe("joining the waitlist", () => {
       phone: "+2348031234567",
       fullName: "Ada Obi",
       // No street is ever stored.
-      address: "Allen Avenue, Ikeja, Lagos",
+      address: "Ring Road, Ibadan, Oyo",
       marketingOptIn: false,
     });
 
@@ -135,6 +135,13 @@ describe("joining the waitlist", () => {
     expect(short.body.error.details[0]).toMatchObject({ path: "address", message: expect.stringMatching(/area, city and state/) });
     expect((await call("POST", "/waitlist", undefined, { ...ADA, address: "1 Road, Area, Town, Atlantis" })).status).toBe(400);
     expect((await call("POST", "/waitlist", undefined, { ...ADA, acceptedTerms: false })).status).toBe(400);
+  });
+
+  it("only takes addresses in Oyo State for now", async () => {
+    const lagos = await call("POST", "/waitlist", undefined, { ...ADA, address: "Allen Avenue, Ikeja, Lagos State" });
+    expect(lagos.status).toBe(400);
+    expect(lagos.body.error.details[0]).toMatchObject({ path: "address", message: expect.stringMatching(/Oyo State only/) });
+    expect((await call("POST", "/waitlist", undefined, { ...ADA, address: "Bodija, Ibadan, Oyo" })).status).toBe(201);
   });
 
   it("credits the referrer the moment a friend joins, with no email check", async () => {
@@ -347,10 +354,10 @@ describe("staff report", () => {
       fullName: "Ben Eze",
       email: "ben@example.ng",
       phone: "08055554444",
-      address: "5 Opebi Road, opebi, IKEJA, lagos",
+      address: "5 Bodija Road, bodija, IBADAN, oyo",
       referralCode: ada.member.referralCode,
     });
-    await join({ fullName: "Cy Udo", email: "cy@example.ng", phone: "08066665555", address: "2 Aba Road, GRA, Port Harcourt, Rivers State" });
+    await join({ fullName: "Cy Udo", email: "cy@example.ng", phone: "08066665555", address: "2 Oke Ado Road, Oke Ado, Ogbomoso, Oyo State" });
 
     expect((await call("GET", "/admin/waitlist/summary", await signInStaff(ctx, "customer"))).status).toBe(403);
     expect((await call("GET", "/admin/waitlist/summary")).status).toBe(401);
@@ -358,8 +365,8 @@ describe("staff report", () => {
     const support = await signInStaff(ctx, "customer_support");
     const summary = (await call("GET", "/admin/waitlist/summary", support)).body.data;
     expect(summary.totals).toMatchObject({ members: 3, referred: 1 });
-    expect(summary.byState[0]).toMatchObject({ state: "Lagos", members: 2 });
-    expect(summary.byCity[0]).toMatchObject({ state: "Lagos", city: "Ikeja", members: 2 });
+    expect(summary.byState[0]).toMatchObject({ state: "Oyo", members: 3 });
+    expect(summary.byCity[0]).toMatchObject({ state: "Oyo", city: "Ibadan", members: 2 });
     expect(summary.topReferrers[0]).toMatchObject({ name: "Ada Obi", joined: 1 });
     expect(summary.topReferrers[0].userId).toMatch(ID);
 
@@ -373,7 +380,7 @@ describe("staff report", () => {
   });
 
   it("exports a CSV that spreadsheets cannot execute", async () => {
-    await join({ address: "12 Allen Avenue, =HYPERLINK(1), Ikeja, Lagos" });
+    await join({ address: "12 Ring Road, =HYPERLINK(1), Ibadan, Oyo" });
     const admin = await signInStaff(ctx, "super_admin");
     const response = await ctx.app.request("/api/v1/admin/waitlist/export.csv", { headers: { authorization: `Bearer ${admin}` } });
     expect(response.headers.get("content-type")).toMatch(/text\/csv/);
@@ -602,10 +609,10 @@ describe("fraud checks and addresses", () => {
   });
 
   it("keeps a house number written with its own comma in the street, not the area", async () => {
-    const joined = await join({ address: "12, Adeola Raji Street, Gbagada, Lagos, Lagos State." });
-    expect(joined.member).toMatchObject({ area: "Gbagada", city: "Lagos", state: "Lagos" });
+    const joined = await join({ address: "12, Adeola Raji Street, Bodija, Ibadan, Oyo State." });
+    expect(joined.member).toMatchObject({ area: "Bodija", city: "Ibadan", state: "Oyo" });
     const [row] = await ctx.db.select().from(waitlistMembers);
-    expect(row?.address).toBe("Gbagada, Lagos, Lagos");
+    expect(row?.address).toBe("Bodija, Ibadan, Oyo");
   });
 
   it("records the optional news consent separately, and lets the member change it", async () => {

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, memberToken, waitlist, type LeaderboardData, type Member } from "../api";
 import { Logo, LogoLoader } from "../brand/Logo";
 import { Icon, WhatsAppIcon } from "../icons";
-import { COMPANY, REWARD } from "../content";
+import { COMPANY, REWARD, SPENDING } from "../content";
 import { burst, CountUp } from "../motion";
 import { enablePush, hasPushOnThisDevice, pushSupport } from "../push";
 import { navigate, onLink } from "../router";
@@ -30,7 +30,7 @@ function useCopy() {
 }
 
 function shareMessage(member: Member) {
-  return `I just joined the CreditPay waitlist. It lets you buy what you need at stores near you and pay after payday. Join with my link, or enter my code ${member.referralCode} when you sign up: ${member.referralLink}`;
+  return `I just joined the CreditPay waitlist. It lets you buy what you need at approved stores in Oyo State, with limits from ${SPENDING.baseLimit}, and pay after payday. Join with my link, or enter my code ${member.referralCode} when you sign up: ${member.referralLink}`;
 }
 
 const number = new Intl.NumberFormat("en-NG");
