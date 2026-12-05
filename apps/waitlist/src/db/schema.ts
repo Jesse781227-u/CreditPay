@@ -147,6 +147,9 @@ export const notificationCampaigns = sqliteTable(
     audience: text("audience").notNull(),
     launchAt: time("launch_at").notNull(),
     sendAt: time("send_at").notNull(),
+    /** A custom message's title and text (template "custom"); null for the fixed messages. */
+    title: text("title"),
+    body: text("body"),
     /** SCHEDULED -> SENDING -> SENT, or CANCELLED before sending starts */
     status: text("status").notNull().default("SCHEDULED"),
     createdById: text("created_by_id").references(() => staffUsers.id, { onDelete: "set null" }),

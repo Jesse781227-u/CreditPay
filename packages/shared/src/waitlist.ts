@@ -207,13 +207,30 @@ export const pushSubscriptionSchema = z.object({
   }),
 });
 
-export const CAMPAIGN_TEMPLATES = ["verify_reminder", "launch_day"] as const;
+export const CAMPAIGN_TEMPLATES = ["verify_reminder", "launch_day", "custom"] as const;
 export type CampaignTemplate = (typeof CAMPAIGN_TEMPLATES)[number];
 
-export const createCampaignSchema = z.object({
-  template: z.enum(CAMPAIGN_TEMPLATES),
-  audience: z.literal("all").default("all"),
-  launchAt: z.coerce.date(),
-  /** When to start sending. Defaults to now. */
-  sendAt: z.coerce.date().optional(),
-});
+/** Push titles are cut off past about 50 characters on most phones; bodies past about 180. */
+export const CUSTOM_TITLE_MAX = 60;
+export const CUSTOM_BODY_MAX = 240;
+
+export const createCampaignSchema = z
+  .object({
+    template: z.enum(CAMPAIGN_TEMPLATES),
+    audience: z.literal("all").default("all"),
+    /** The launch date the fixed messages mention. Not used by a custom message. */
+    launchAt: z.coerce.date().optional(),
+    /** When to start sending. Defaults to now. */
+    sendAt: z.coerce.date().optional(),
+    /** A custom message's own words. */
+    title: z.string().trim().max(CUSTOM_TITLE_MAX).optional(),
+    body: z.string().trim().max(CUSTOM_BODY_MAX).optional(),
+  })
+  .superRefine((value, ctx) => {
+    if (value.template === "custom") {
+      if (!value.title) ctx.addIssue({ code: "custom", path: ["title"], message: "Write a title" });
+      if (!value.body) ctx.addIssue({ code: "custom", path: ["body"], message: "Write the message" });
+    } else if (!value.launchAt) {
+      ctx.addIssue({ code: "custom", path: ["launchAt"], message: "Choose the launch date" });
+    }
+  });

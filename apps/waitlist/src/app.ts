@@ -4,7 +4,6 @@ import { HTTPException } from "hono/http-exception";
 import { zValidator as baseValidator } from "@hono/zod-validator";
 import { z, ZodError, type ZodSchema } from "zod";
 import {
-  CAMPAIGN_TEMPLATES,
   createCampaignSchema,
   DomainError,
   emailLinkSchema,
@@ -303,11 +302,16 @@ export function createApp(deps: Deps): Hono<AppEnv> {
   app.get("/admin/waitlist/activity", staff("waitlist.read"), async (c) => c.json({ data: await listActivity(deps) }));
 
   app.get("/admin/waitlist/campaigns/preview", staff("waitlist.notify"), async (c) => {
-    const parsed = z
-      .object({ template: z.enum(CAMPAIGN_TEMPLATES), launchAt: z.coerce.date() })
-      .safeParse({ template: c.req.query("template"), launchAt: c.req.query("launchAt") });
-    if (!parsed.success) throw new DomainError("VALIDATION_FAILED", "Choose a message and a launch date");
-    return c.json({ data: await previewCampaign(deps, parsed.data.template, parsed.data.launchAt) });
+    const parsed = createCampaignSchema.safeParse({
+      template: c.req.query("template"),
+      launchAt: c.req.query("launchAt") || undefined,
+      title: c.req.query("title"),
+      body: c.req.query("body"),
+    });
+    if (!parsed.success) throw new DomainError("VALIDATION_FAILED", parsed.error.issues[0]?.message ?? "Check the message");
+    const { template, launchAt, title, body } = parsed.data;
+    const custom = template === "custom" ? { title: title!, body: body! } : undefined;
+    return c.json({ data: await previewCampaign(deps, template, launchAt ?? new Date(), custom) });
   });
 
   app.get("/admin/waitlist/campaigns", staff("waitlist.read"), async (c) => c.json({ data: await listCampaigns(deps) }));
@@ -317,14 +321,22 @@ export function createApp(deps: Deps): Hono<AppEnv> {
     const created = await createCampaign(deps, input, c.get("staff").id);
     await logActivity(deps, c.get("staff"), "campaign.create", {
       target: created?.id,
-      details: { template: input.template, audience: input.audience, sendAt: created?.sendAt.toISOString(), launchAt: input.launchAt.toISOString() },
+      details: {
+        template: input.template,
+        audience: input.audience,
+        sendAt: created?.sendAt.toISOString(),
+        launchAt: input.launchAt?.toISOString(),
+        ...(input.template === "custom" ? { title: input.title } : {}),
+      },
       ip: requestMeta(c).ip,
     });
     return c.json({ data: created }, 201);
   });
 
+  // Everyone, newest first, a page at a time; or, with q, the members that match.
   app.get("/admin/waitlist/members", staff("waitlist.read"), async (c) => {
-    return c.json({ data: await findMembers(deps, c.req.query("q") ?? "") });
+    const page = Math.max(1, Math.min(10_000, Number(c.req.query("page")) || 1));
+    return c.json({ data: await findMembers(deps, c.req.query("q") ?? "", page) });
   });
 
   app.post(

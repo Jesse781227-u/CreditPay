@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { SALARY_RANGES } from "@creditpay/shared";
+import { CUSTOM_BODY_MAX, CUSTOM_TITLE_MAX, SALARY_RANGES } from "@creditpay/shared";
 import { ApiError, call, staffToken } from "../api";
-import { Logo } from "../brand/Logo";
+import { Logo, LogoMark } from "../brand/Logo";
 import { navigate, onLink, usePath } from "../router";
 import "./admin.css";
 import { Field, Spinner } from "../ui";
@@ -26,7 +26,9 @@ interface Summary {
 }
 interface Campaign {
   id: string;
-  template: "verify_reminder" | "launch_day";
+  template: "verify_reminder" | "launch_day" | "custom";
+  title: string | null;
+  body: string | null;
   audience: "all";
   launchAt: string;
   sendAt: string;
@@ -34,7 +36,10 @@ interface Campaign {
   deliveries: Record<string, Record<string, number>>;
 }
 
-const TEMPLATE_LABEL = { verify_reminder: "48 hours before launch", launch_day: "Launch day announcement" };
+const TEMPLATE_LABEL = { verify_reminder: "48 hours before launch", launch_day: "Launch day announcement", custom: "Custom message" };
+/** What a campaign is called in lists: a custom message by its own title. */
+const campaignName = (campaign: { template: Campaign["template"]; title?: string | null }) =>
+  campaign.template === "custom" && campaign.title ? campaign.title : TEMPLATE_LABEL[campaign.template];
 const AUDIENCE_LABEL = { all: "Everyone on the list" };
 
 const ROLES_KEY = "creditpay.staff.roles";
@@ -173,32 +178,96 @@ function BarList({ rows, label, of }: { rows: (Row & { label: string; sub?: stri
   );
 }
 
+/** Sign-ups per day as a line with a soft fill. Hover or arrow keys read out a day. */
 function Daily({ days }: { days: Summary["byDay"] }) {
+  const [active, setActive] = useState<number | null>(null);
   if (days.length === 0) return <p className="empty">No sign-ups yet.</p>;
   const recent = days.slice(-30);
   const top = Math.max(1, ...recent.map((day) => day.members));
-  // A round ceiling for the scale, so the gridlines read as plain numbers.
+  // A round ceiling, so the scale lines read as plain numbers.
   const step = 10 ** Math.floor(Math.log10(top));
   const max = Math.ceil(top / step) * step;
-  const label = (day: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+  const W = 1000;
+  const H = 220;
+  const x = (index: number) => (recent.length === 1 ? W / 2 : (index / (recent.length - 1)) * W);
+  const y = (value: number) => H - (value / max) * H;
+  const points = recent.map((day, index) => [x(index), y(day.members)] as const);
+  // A gently smoothed path through the points (monotone enough for daily counts).
+  const line = points
+    .map(([px, py], index) => {
+      if (index === 0) return `M${px},${py}`;
+      const [qx, qy] = points[index - 1]!;
+      const mid = (px - qx) / 2;
+      return `C${qx + mid},${qy} ${px - mid},${py} ${px},${py}`;
+    })
+    .join(" ");
+  const area = `${line} L${x(recent.length - 1)},${H} L${x(0)},${H} Z`;
+  const label = (day: string) => new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+  const short = (day: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
   const every = Math.ceil(recent.length / 6);
+  const shown = active ?? recent.length - 1;
+  const total = recent.reduce((sum, day) => sum + day.members, 0);
+
   return (
-    <figure className="daily">
-      <div className="daily-grid" aria-hidden="true">
-        {[max, max / 2, 0].map((value) => (
-          <span key={value}>{number.format(value)}</span>
-        ))}
+    <figure className="trend">
+      <div className="trend-readout" aria-live="polite">
+        <strong>{number.format(recent[shown]!.members)}</strong>
+        <span>
+          {label(recent[shown]!.day)}
+        </span>
+        <span className="trend-total">
+          {number.format(total)} in {recent.length} days · average {number.format(Math.round(total / recent.length))} a day
+        </span>
       </div>
-      <div className="daily-plot" role="img" aria-label={`Sign-ups per day, last ${recent.length} days. Peak ${number.format(top)}.`}>
-        {recent.map((day) => (
-          <span key={day.day} className="daily-col" tabIndex={0} data-tip={`${label(day.day)}: ${number.format(day.members)} sign-ups`}>
-            <i style={{ height: `${day.members === 0 ? 0 : Math.max(2, (day.members / max) * 100)}%` }} />
-          </span>
-        ))}
+      <div className="trend-chart">
+        <div className="trend-scale" aria-hidden="true">
+          {[max, max / 2, 0].map((value) => (
+            <span key={value}>{number.format(value)}</span>
+          ))}
+        </div>
+        <svg
+          viewBox={`0 0 ${W} ${H}`}
+          preserveAspectRatio="none"
+          role="img"
+          aria-label={`Sign-ups per day for the last ${recent.length} days. Peak ${number.format(top)}.`}
+          tabIndex={0}
+          onMouseMove={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            const ratio = (event.clientX - box.left) / box.width;
+            setActive(Math.max(0, Math.min(recent.length - 1, Math.round(ratio * (recent.length - 1)))));
+          }}
+          onMouseLeave={() => setActive(null)}
+          onKeyDown={(event) => {
+            if (event.key === "ArrowLeft") setActive(Math.max(0, shown - 1));
+            if (event.key === "ArrowRight") setActive(Math.min(recent.length - 1, shown + 1));
+          }}
+          onBlur={() => setActive(null)}
+        >
+          <defs>
+            <linearGradient id="trend-fill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="var(--brand)" stopOpacity="0.22" />
+              <stop offset="100%" stopColor="var(--brand)" stopOpacity="0" />
+            </linearGradient>
+          </defs>
+          {[0, 0.5, 1].map((part) => (
+            <line key={part} x1="0" x2={W} y1={H * part} y2={H * part} className="trend-grid" vectorEffect="non-scaling-stroke" />
+          ))}
+          <path d={area} fill="url(#trend-fill)" />
+          <path d={line} className="trend-line" vectorEffect="non-scaling-stroke" />
+          <line x1={x(shown)} x2={x(shown)} y1="0" y2={H} className="trend-cursor" vectorEffect="non-scaling-stroke" />
+        </svg>
+        {/* The dot is drawn outside the stretched SVG so it stays round. */}
+        <span
+          className="trend-dot"
+          style={{ left: `${(x(shown) / W) * 100}%`, top: `${(y(recent[shown]!.members) / H) * 100}%` }}
+          aria-hidden="true"
+        />
       </div>
-      <figcaption className="daily-axis">
+      <figcaption className="trend-axis">
         {recent.map((day, index) => (
-          <span key={day.day}>{(recent.length - 1 - index) % every === 0 ? label(day.day) : ""}</span>
+          <span key={day.day} style={{ left: `${(x(index) / W) * 100}%` }}>
+            {(recent.length - 1 - index) % every === 0 ? short(day.day) : ""}
+          </span>
         ))}
       </figcaption>
     </figure>
@@ -215,7 +284,13 @@ interface Preview {
 
 function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: boolean; onSignOut: () => void }) {
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
-  const [template, setTemplate] = useState<Campaign["template"]>("verify_reminder");
+  const [template, setTemplate] = useState<Campaign["template"]>("custom");
+  const custom = template === "custom";
+  const [title, setTitle] = useState("");
+  const [body, setBody] = useState("");
+  // A custom message goes now or at a chosen time; the fixed ones are timed from the launch date.
+  const [timing, setTiming] = useState<"now" | "later">("now");
+  const [sendLater, setSendLater] = useState(() => `${toWatInput(new Date(Date.now() + 24 * 60 * 60 * 1000)).slice(0, 10)}T09:00`);
   const audience: Campaign["audience"] = "all";
   const [launch, setLaunch] = useState(() => {
     // Four days out, 09:00 Lagos time.
@@ -243,14 +318,26 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
   }, [load]);
 
   const launchAt = fromWat(launch);
-  const validLaunch = !Number.isNaN(launchAt.getTime());
-  // The 48-hour message goes out 48 hours before launch; the launch message goes out at launch.
-  const sendAt = validLaunch ? new Date(launchAt.getTime() - (template === "verify_reminder" ? 48 * 60 * 60 * 1000 : 0)) : null;
-  const sendAtPassed = sendAt !== null && sendAt.getTime() <= Date.now();
+  const laterAt = fromWat(sendLater);
+  const validLaunch = custom ? timing === "now" || !Number.isNaN(laterAt.getTime()) : !Number.isNaN(launchAt.getTime());
+  // The 48-hour message goes out 48 hours before launch; the launch message at launch; a custom one when chosen.
+  const sendAt = !validLaunch
+    ? null
+    : custom
+      ? timing === "now"
+        ? new Date()
+        : laterAt
+      : new Date(launchAt.getTime() - (template === "verify_reminder" ? 48 * 60 * 60 * 1000 : 0));
+  const sendAtPassed = sendAt !== null && (custom ? timing === "now" || sendAt.getTime() <= Date.now() : sendAt.getTime() <= Date.now());
+  const wordsReady = !custom || (title.trim().length > 0 && body.trim().length > 0);
 
   async function review(now: boolean) {
     if (!validLaunch) {
-      setError("Choose the launch date and time");
+      setError(custom ? "Choose when to send it" : "Choose the launch date and time");
+      return;
+    }
+    if (!wordsReady) {
+      setError("Write a title and a message");
       return;
     }
     setBusy(true);
@@ -258,7 +345,9 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
     try {
       const preview = await call<Preview>(
         "GET",
-        `/admin/waitlist/campaigns/preview?template=${template}&launchAt=${encodeURIComponent(launchAt.toISOString())}`,
+        custom
+          ? `/admin/waitlist/campaigns/preview?template=custom&title=${encodeURIComponent(title.trim())}&body=${encodeURIComponent(body.trim())}`
+          : `/admin/waitlist/campaigns/preview?template=${template}&launchAt=${encodeURIComponent(launchAt.toISOString())}`,
         undefined,
         token,
       );
@@ -279,10 +368,16 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
       await call(
         "POST",
         "/admin/waitlist/campaigns",
-        { template, audience, launchAt: launchAt.toISOString(), ...(pending.now ? {} : { sendAt: sendAt.toISOString() }) },
+        custom
+          ? { template, audience, title: title.trim(), body: body.trim(), ...(pending.now ? {} : { sendAt: sendAt.toISOString() }) }
+          : { template, audience, launchAt: launchAt.toISOString(), ...(pending.now ? {} : { sendAt: sendAt.toISOString() }) },
         token,
       );
       setPending(null);
+      if (custom) {
+        setTitle("");
+        setBody("");
+      }
       await load();
     } catch (caught) {
       setError((caught as ApiError).message);
@@ -301,49 +396,137 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
         <p className="adm-muted">Goes by push to members with notifications on, and by email once an email service is set up.</p>
       </header>
       {canNotify ? (
+        <div className="composer">
         <form className="campaign-form" onSubmit={(event) => event.preventDefault()}>
-          <label>
-            Message
-            <select value={template} onChange={(event) => setTemplate(event.target.value as Campaign["template"])}>
-              <option value="verify_reminder">{TEMPLATE_LABEL.verify_reminder}</option>
-              <option value="launch_day">{TEMPLATE_LABEL.launch_day}</option>
-            </select>
-          </label>
-          <label>
-            Launch date and time, Lagos time (WAT)
-            <input type="datetime-local" lang="en-GB" value={launch} onChange={(event) => setLaunch(event.target.value)} required />
-          </label>
+          <div className="segmented" role="radiogroup" aria-label="Message">
+            {(["custom", "verify_reminder", "launch_day"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                role="radio"
+                aria-checked={template === value}
+                className={template === value ? "is-on" : undefined}
+                onClick={() => {
+                  setTemplate(value);
+                  setError("");
+                }}
+              >
+                {value === "custom" ? "Write your own" : TEMPLATE_LABEL[value]}
+              </button>
+            ))}
+          </div>
+
+          {custom ? (
+            <>
+              <label className="span-2">
+                <span className="label-row">
+                  Title <small>{title.length}/{CUSTOM_TITLE_MAX}</small>
+                </span>
+                <input value={title} maxLength={CUSTOM_TITLE_MAX} onChange={(event) => setTitle(event.target.value)} placeholder="e.g. Early access opens Friday" />
+              </label>
+              <label className="span-2">
+                <span className="label-row">
+                  Message <small>{body.length}/{CUSTOM_BODY_MAX}</small>
+                </span>
+                <textarea
+                  value={body}
+                  maxLength={CUSTOM_BODY_MAX}
+                  rows={4}
+                  onChange={(event) => setBody(event.target.value)}
+                  placeholder="What members should know. Keep it short: most phones show about two lines."
+                />
+              </label>
+              <div className="span-2 timing">
+                <span className="timing-label">When</span>
+                <label className="radio">
+                  <input type="radio" name="timing" checked={timing === "now"} onChange={() => setTiming("now")} />
+                  Send now
+                </label>
+                <label className="radio">
+                  <input type="radio" name="timing" checked={timing === "later"} onChange={() => setTiming("later")} />
+                  Schedule for
+                </label>
+                {timing === "later" && (
+                  <input type="datetime-local" lang="en-GB" value={sendLater} onChange={(event) => setSendLater(event.target.value)} aria-label="Send at, Lagos time" />
+                )}
+              </div>
+            </>
+          ) : (
+            <label className="span-2">
+              Launch date and time, Lagos time (WAT)
+              <input type="datetime-local" lang="en-GB" value={launch} onChange={(event) => setLaunch(event.target.value)} required />
+            </label>
+          )}
+
           <p className="campaign-when">
             <span className="campaign-who">To {AUDIENCE_LABEL.all.toLowerCase()}</span>
             {validLaunch && sendAt ? (
-              <>
-                Launch: <strong>{when(launchAt.toISOString())}</strong>
-                <br />
-                {sendAtPassed ? (
-                  <>That send time has passed, so this would go out as soon as you confirm.</>
+              custom ? (
+                timing === "now" || sendAtPassed ? (
+                  <>Goes out as soon as you confirm.</>
                 ) : (
                   <>
                     Sends: <strong>{when(sendAt.toISOString())}</strong>
-                    {template === "verify_reminder" && " (48 hours before launch)"}
                   </>
-                )}
-              </>
+                )
+              ) : (
+                <>
+                  Launch: <strong>{when(launchAt.toISOString())}</strong>
+                  <br />
+                  {sendAtPassed ? (
+                    <>That send time has passed, so this would go out as soon as you confirm.</>
+                  ) : (
+                    <>
+                      Sends: <strong>{when(sendAt.toISOString())}</strong>
+                      {template === "verify_reminder" && " (48 hours before launch)"}
+                    </>
+                  )}
+                </>
+              )
             ) : (
-              "Choose the launch date and time."
+              custom ? "Choose when to send it." : "Choose the launch date and time."
             )}
           </p>
           {error && <p className="field-error">{error}</p>}
           <div className="campaign-buttons">
-            {!sendAtPassed && (
-              <button className="adm-btn adm-btn-primary" type="button" disabled={busy || !validLaunch} onClick={() => void review(false)}>
-                {busy && !pending ? <Spinner /> : "Schedule…"}
+            {sendAtPassed ? (
+              <button className="adm-btn adm-btn-primary" type="button" disabled={busy || !validLaunch || !wordsReady} onClick={() => void review(true)}>
+                {busy && !pending ? <Spinner /> : "Review and send…"}
               </button>
+            ) : (
+              <>
+                <button className="adm-btn adm-btn-primary" type="button" disabled={busy || !validLaunch || !wordsReady} onClick={() => void review(false)}>
+                  {busy && !pending ? <Spinner /> : "Review and schedule…"}
+                </button>
+                {!custom && (
+                  <button className="adm-btn" type="button" disabled={busy || !validLaunch} onClick={() => void review(true)}>
+                    Send now instead…
+                  </button>
+                )}
+              </>
             )}
-            <button className="adm-btn" type="button" disabled={busy || !validLaunch} onClick={() => void review(true)}>
-              Send now…
-            </button>
           </div>
         </form>
+        {custom && (
+          <aside className="phone-preview" aria-label="How it looks on a phone">
+            <p className="phone-preview-label">On a phone</p>
+            <div className="phone-notice">
+              <span className="phone-notice-icon" aria-hidden="true">
+                <LogoMark size={22} />
+              </span>
+              <span className="phone-notice-text">
+                <span className="phone-notice-top">
+                  <strong>CreditPay</strong>
+                  <small>now</small>
+                </span>
+                <strong>{title.trim() || "Your title"}</strong>
+                <span>{body.trim() || "Your message shows here."}</span>
+              </span>
+            </div>
+            <p className="adm-muted">It also waits in every member's notifications list in the app, push on or not.</p>
+          </aside>
+        )}
+        </div>
       ) : (
         <p className="adm-muted">Your role can view notifications but not send them.</p>
       )}
@@ -352,7 +535,7 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
       {pending && sendAt && (
         <Dialog title={pending.now ? "Send this now?" : "Schedule this message?"} onClose={() => setPending(null)}>
           <p className="dialog-lede">
-            <strong>{TEMPLATE_LABEL[template]}</strong> to {AUDIENCE_LABEL[audience].toLowerCase()} ({number.format(pending.preview.members)}{" "}
+            <strong>{custom ? title.trim() : TEMPLATE_LABEL[template]}</strong> to {AUDIENCE_LABEL[audience].toLowerCase()} ({number.format(pending.preview.members)}{" "}
             {pending.preview.members === 1 ? "member" : "members"}).{" "}
             {pending.now ? "It starts going out within a minute and can't be stopped once sending starts." : `Sends ${when(sendAt.toISOString())}. You can cancel it until then.`}
           </p>
@@ -381,10 +564,13 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
               )}
             </div>
           </div>
-          {reach === 0 && <p className="field-error">Nobody would receive this yet: no members have notifications on{pending.preview.email ? " or email" : ""}.</p>}
+          <p className="dialog-lede">
+            All {number.format(pending.preview.members)} see it in the app's notifications list.
+            {reach === 0 && " Nobody has push notifications on yet, so no phone will buzz."}
+          </p>
           {pending.now && (
             <label className="dialog-confirm">
-              Type <strong>SEND</strong> to confirm
+              <span>Type <strong>SEND</strong> to confirm</span>
               <input value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" autoFocus />
             </label>
           )}
@@ -398,7 +584,7 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
               disabled={busy || (pending.now && typed.trim().toUpperCase() !== "SEND")}
               onClick={() => void commit()}
             >
-              {busy ? <Spinner /> : pending.now ? `Send to ${number.format(reach)} now` : "Schedule"}
+              {busy ? <Spinner /> : pending.now ? "Send now" : "Schedule"}
             </button>
           </div>
         </Dialog>
@@ -432,9 +618,11 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
           {campaigns?.map((campaign) => (
             <tr key={campaign.id}>
               <td>
-                {TEMPLATE_LABEL[campaign.template]}
+                {campaignName(campaign)}
                 <small>
-                  {AUDIENCE_LABEL[campaign.audience]} · launch {when(campaign.launchAt)}
+                  {campaign.template === "custom"
+                    ? campaign.body
+                    : `${AUDIENCE_LABEL[campaign.audience]} · launch ${when(campaign.launchAt)}`}
                 </small>
               </td>
               <td>{when(campaign.sendAt)}</td>
@@ -457,7 +645,7 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
                     className="link"
                     type="button"
                     onClick={async () => {
-                      if (!window.confirm(`Cancel "${TEMPLATE_LABEL[campaign.template]}", due ${when(campaign.sendAt)}?`)) return;
+                      if (!window.confirm(`Cancel "${campaignName(campaign)}", due ${when(campaign.sendAt)}?`)) return;
                       await call("POST", `/admin/waitlist/campaigns/${campaign.id}/cancel`, undefined, token).catch(() => undefined);
                       await load();
                     }}
@@ -654,7 +842,7 @@ export default function Admin() {
               with your name.
             </p>
             <label className="dialog-confirm">
-              Type <strong>{summary.totals.members}</strong> to confirm
+              <span>Type <strong>{summary.totals.members}</strong> to confirm</span>
               <input value={exportTyped} onChange={(event) => setExportTyped(event.target.value)} inputMode="numeric" autoComplete="off" autoFocus />
             </label>
             <div className="dialog-actions">
@@ -817,7 +1005,7 @@ const VIEWS = [
     path: "/admin/notifications",
     label: "Notifications",
     title: "Notifications",
-    lede: "Schedule the 48-hour reminder and the launch-day message. All times are Lagos time (WAT).",
+    lede: "Write a message to everyone on the list, or schedule the launch messages. All times are Lagos time (WAT).",
     icon: icon("M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"),
   },
   {
@@ -855,36 +1043,76 @@ interface FoundMember {
   fullName: string;
   email: string;
   phone: string;
+  area: string;
   city: string;
   state: string;
+  salary: string;
+  invited: number;
+  referred: boolean;
   joinedAt: string;
   device: { label: string | null; since: string | null } | null;
 }
 
-/** Support: find a member and free their phone slot when they lose or change phones. */
+interface MemberPage {
+  members: FoundMember[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+const SALARY_LABEL: Record<string, string> = Object.fromEntries([
+  ...SALARY_RANGES.map((range) => [range.value, range.label]),
+  ["unknown", "Not asked"],
+]);
+
+/** Every member, newest first, with search. Support also frees a phone slot here when someone loses or changes phones. */
 function Members({ token, canRelease, onSignOut }: { token: string; canRelease: boolean; onSignOut: () => void }) {
   const [query, setQuery] = useState("");
-  const [rows, setRows] = useState<FoundMember[] | null>(null);
+  const [applied, setApplied] = useState("");
+  const [page, setPage] = useState(1);
+  const [result, setResult] = useState<MemberPage | null>(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function search(event?: FormEvent) {
-    event?.preventDefault();
-    if (query.trim().length < 3) {
-      setError("Type at least 3 characters of an email, phone number or name");
-      return;
-    }
+  const load = useCallback(async () => {
     setBusy(true);
     setError("");
     try {
-      setRows(await call<FoundMember[]>("GET", `/admin/waitlist/members?q=${encodeURIComponent(query.trim())}`, undefined, token));
+      const q = applied.length >= 3 ? `&q=${encodeURIComponent(applied)}` : "";
+      setResult(await call<MemberPage>("GET", `/admin/waitlist/members?page=${page}${q}`, undefined, token));
     } catch (caught) {
       if ((caught as ApiError).status === 401) onSignOut();
       else setError((caught as ApiError).message);
     } finally {
       setBusy(false);
     }
+  }, [applied, page, token, onSignOut]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  // Searches as staff type, once there are 3 characters (or none, for everyone).
+  useEffect(() => {
+    const value = query.trim();
+    if (value.length > 0 && value.length < 3) return;
+    const timer = setTimeout(() => {
+      setPage(1);
+      setApplied(value);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  function search(event: FormEvent) {
+    event.preventDefault();
+    setPage(1);
+    setApplied(query.trim());
   }
+
+  const rows = result?.members ?? null;
+  const pages = result ? Math.max(1, Math.ceil(result.total / result.pageSize)) : 1;
+  const first = result && result.total > 0 ? (result.page - 1) * result.pageSize + 1 : 0;
+  const last = result ? Math.min(result.total, result.page * result.pageSize) : 0;
 
   // Releasing: the member whose phone is being freed, then the sign-in link to send them.
   const [releasing, setReleasing] = useState<FoundMember | null>(null);
@@ -901,7 +1129,7 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
       await call("POST", `/admin/waitlist/members/${releasing.id}/release-device`, { reason, note }, token);
       const member = releasing;
       setReleasing(null);
-      await search();
+      await load();
       await createLink(member);
     } catch (caught) {
       setError((caught as ApiError).message);
@@ -927,86 +1155,117 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
 
   return (
     <section className="panel">
-      <form className="member-search" onSubmit={search}>
-        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-          <circle cx="11" cy="11" r="7" />
-          <path d="m20 20-3.5-3.5" />
-        </svg>
-        <input
-          type="search"
-          placeholder="Email, phone, name or User ID"
-          aria-label="Find a member"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <button className="adm-btn adm-btn-primary" type="submit" disabled={busy}>
-          Find
-        </button>
-      </form>
+      <div className="members-head">
+        <form className="member-search" onSubmit={search}>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            type="search"
+            placeholder="Search by name, email, phone or User ID"
+            aria-label="Search members"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+        </form>
+        <p className="adm-muted">
+          {result
+            ? applied.length >= 3
+              ? `${number.format(result.total)} ${result.total === 1 ? "match" : "matches"}`
+              : `${number.format(result.total)} members`
+            : ""}
+        </p>
+      </div>
       {error && <p className="field-error">{error}</p>}
-      {!rows && (
-        <div className="adm-callout">
-          <strong>Lost or changed phone?</strong> Each account works on one phone, and each phone holds one account. Check it's
-          really them: they should message from the WhatsApp number on the account and tell you their User ID. Then release the
-          old phone and send them a sign-in link on WhatsApp.
+      {canRelease && (
+        <details className="adm-callout">
+          <summary>
+            <strong>Lost or changed phone?</strong> How to move a member to a new phone
+          </summary>
+          Each account works on one phone, and each phone holds one account. Check it's really them: they should message from
+          the WhatsApp number on the account and tell you their User ID. Then find them here, release the old phone and send them
+          a sign-in link on WhatsApp.
+        </details>
+      )}
+      {rows && rows.length === 0 && <p className="empty">{applied ? "No members match." : "No members yet."}</p>}
+      {rows && rows.length > 0 && (
+        <div className={`adm-table-wrap${busy ? " is-busy" : ""}`}>
+          <table className="table members-table">
+            <thead>
+              <tr>
+                <th>Member</th>
+                <th>Phone</th>
+                <th>Location</th>
+                <th>Salary</th>
+                <th className="num">Invited</th>
+                <th>Joined</th>
+                <th>Device</th>
+                <th />
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <td>
+                    {row.fullName}
+                    <small>
+                      {row.userId} · {row.email}
+                    </small>
+                  </td>
+                  <td className="nowrap">{row.phone}</td>
+                  <td>
+                    {row.area}
+                    <small>
+                      {row.city}, {row.state}
+                    </small>
+                  </td>
+                  <td className="nowrap">{SALARY_LABEL[row.salary] ?? row.salary}</td>
+                  <td className="num">{number.format(row.invited)}</td>
+                  <td className="nowrap">
+                    {when(row.joinedAt).split(",")[0]}
+                    {row.referred && <small>via a friend</small>}
+                  </td>
+                  <td>
+                    {row.device ? <span className="pill pill-ok">{row.device.label ?? "Registered"}</span> : <span className="pill">None</span>}
+                  </td>
+                  <td className="nowrap">
+                    {row.device && canRelease && (
+                      <button
+                        className="link"
+                        type="button"
+                        onClick={() => {
+                          setReason("");
+                          setNote("");
+                          setReleasing(row);
+                        }}
+                      >
+                        Release phone
+                      </button>
+                    )}
+                    {!row.device && canRelease && (
+                      <button className="link" type="button" onClick={() => void createLink(row)}>
+                        Sign-in link
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
-      {rows && rows.length === 0 && <p className="empty">No members match.</p>}
-      {rows && rows.length > 0 && (
-        <div className="adm-table-wrap">
-        <table className="table">
-          <thead>
-            <tr>
-              <th>Member</th>
-              <th>Phone</th>
-              <th>Device</th>
-              <th />
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row) => (
-              <tr key={row.id}>
-                <td>
-                  {row.fullName}
-                  <small>
-                    {row.userId} · {row.email}
-                  </small>
-                </td>
-                <td>{row.phone}</td>
-                <td>
-                  {row.device ? (
-                    <>
-                      <span className="pill pill-ok">{row.device.label ?? "Registered"}</span>
-                      {row.device.since && <small>since {when(row.device.since).split(",")[0]}</small>}
-                    </>
-                  ) : (
-                    <span className="pill">No phone</span>
-                  )}
-                </td>
-                <td>
-                  {row.device && canRelease && (
-                    <button
-                      className="link"
-                      type="button"
-                      onClick={() => {
-                        setReason("");
-                        setNote("");
-                        setReleasing(row);
-                      }}
-                    >
-                      Release phone
-                    </button>
-                  )}
-                  {!row.device && canRelease && (
-                    <button className="link" type="button" onClick={() => void createLink(row)}>
-                      Sign-in link
-                    </button>
-                  )}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+      {result && result.total > result.pageSize && (
+        <div className="pager">
+          <span className="adm-muted">
+            {number.format(first)}–{number.format(last)} of {number.format(result.total)}
+          </span>
+          <button className="adm-btn" type="button" disabled={page <= 1 || busy} onClick={() => setPage((value) => value - 1)}>
+            Previous
+          </button>
+          <button className="adm-btn" type="button" disabled={page >= pages || busy} onClick={() => setPage((value) => value + 1)}>
+            Next
+          </button>
         </div>
       )}
       {releasing && (
@@ -1103,7 +1362,8 @@ function describe(row: ActivityRow): string {
   const d = row.details ?? {};
   if (row.action === "export" && typeof d.rows === "number") return `${number.format(d.rows)} rows`;
   if (row.action === "campaign.create" && typeof d.template === "string") {
-    return `${TEMPLATE_LABEL[d.template as Campaign["template"]] ?? d.template}${typeof d.sendAt === "string" ? `, sends ${when(d.sendAt)}` : ""}`;
+    const name = d.template === "custom" && typeof d.title === "string" ? `"${d.title}"` : (TEMPLATE_LABEL[d.template as Campaign["template"]] ?? d.template);
+    return `${name}${typeof d.sendAt === "string" ? `, sends ${when(d.sendAt)}` : ""}`;
   }
   if (row.action === "device.release") return [REASON_LABEL[String(d.reason)] ?? "", String(d.note ?? "")].filter(Boolean).join(": ");
   return "";

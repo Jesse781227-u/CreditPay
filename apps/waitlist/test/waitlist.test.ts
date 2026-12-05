@@ -478,7 +478,7 @@ describe("user IDs, referral codes and the leaderboard", () => {
     const ada = await join();
     const staff = await signInStaff(ctx, "operations_admin");
     const found = await call("GET", `/admin/waitlist/members?q=${ada.member.userId.toLowerCase().replace(/-/g, "")}`, staff);
-    expect(found.body.data.map((row: { userId: string }) => row.userId)).toEqual([ada.member.userId]);
+    expect(found.body.data.members.map((row: { userId: string }) => row.userId)).toEqual([ada.member.userId]);
   });
 
 });
@@ -553,7 +553,7 @@ describe("device lock", () => {
     const [member] = await ctx.db.select().from(waitlistMembers);
     const reader = await signInStaff(ctx, "customer_support");
     const found = await call("GET", "/admin/waitlist/members?q=ada@ex", reader);
-    expect(found.body.data[0]).toMatchObject({ id: member!.id, device: { label: null } });
+    expect(found.body.data.members[0]).toMatchObject({ id: member!.id, device: { label: null } });
 
     // A reason is required, and the release is logged.
     expect((await call("POST", `/admin/waitlist/members/${member!.id}/release-device`, reader)).status).toBe(400);
@@ -722,5 +722,39 @@ describe("admin safety", () => {
     expect(ctx.email.sent).toHaveLength(0);
     expect(await ctx.db.select().from(notificationDeliveries)).toHaveLength(0);
     expect((await call("GET", "/admin/waitlist/activity", admin)).body.data[0]).toMatchObject({ action: "campaign.create", details: { template: "launch_day" } });
+  });
+});
+
+describe("admin members list and custom messages", () => {
+  it("lists every member newest first, and narrows with a search", async () => {
+    await join();
+    await join({ fullName: "Ben Eze", email: "ben@example.ng", phone: "08055554444" });
+    const admin = await signInStaff(ctx, "super_admin");
+    const all = (await call("GET", "/admin/waitlist/members", admin)).body.data;
+    expect(all).toMatchObject({ total: 2, page: 1 });
+    expect(all.members).toHaveLength(2);
+    expect(all.members[0].fullName).toBe("Ben Eze");
+    const some = (await call("GET", "/admin/waitlist/members?q=ben@", admin)).body.data;
+    expect(some.total).toBe(1);
+    expect(some.members[0].fullName).toBe("Ben Eze");
+  });
+
+  it("sends a custom message: needs a title and text, previews them, and shows in every member's inbox", async () => {
+    const { token, phone } = await join();
+    const admin = await signInStaff(ctx, "super_admin");
+    expect((await call("POST", "/admin/waitlist/campaigns", admin, { template: "custom", audience: "all", title: "Hi" })).status).toBe(400);
+
+    const words = { title: "Early access opens Friday", body: "Members at the front of the line get in first." };
+    const preview = (await call("GET", `/admin/waitlist/campaigns/preview?template=custom&title=${encodeURIComponent(words.title)}&body=${encodeURIComponent(words.body)}`, admin)).body.data;
+    expect(preview.push).toMatchObject({ ...words, recipients: 0 });
+    expect(preview.email).toMatchObject({ subject: words.title, text: expect.stringContaining(words.body) });
+
+    expect((await call("POST", "/admin/waitlist/campaigns", admin, { template: "custom", audience: "all", ...words })).status).toBe(201);
+    await dispatchNotifications(ctx.deps, { emails: 50, pushes: 50 });
+    const email = ctx.email.sent.at(-1)!;
+    expect(email.subject).toBe(words.title);
+    // No push subscription, but the message still waits in the app.
+    const inbox = (await call("GET", "/waitlist/me/notifications", token, undefined, ctx.app, phone)).body.data;
+    expect(inbox[0]).toMatchObject({ kind: "announcement", ...words });
   });
 });

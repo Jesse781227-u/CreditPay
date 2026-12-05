@@ -14,11 +14,14 @@ const MAX_DELIVERY_ATTEMPTS = 4;
 
 export async function createCampaign(
   deps: Deps,
-  input: { template: CampaignTemplate; audience: "all"; launchAt: Date; sendAt?: Date },
+  input: { template: CampaignTemplate; audience: "all"; launchAt?: Date; sendAt?: Date; title?: string; body?: string },
   staffId: string,
 ) {
   const at = now(deps);
-  if (input.launchAt.getTime() < at.getTime() - 24 * 60 * 60 * 1000) {
+  const custom = input.template === "custom";
+  // A custom message has no launch date of its own; its send time stands in.
+  const launchAt = custom ? (input.sendAt ?? at) : input.launchAt!;
+  if (!custom && launchAt.getTime() < at.getTime() - 24 * 60 * 60 * 1000) {
     throw new DomainError("VALIDATION_FAILED", "The launch date is in the past", { fields: ["launchAt"] });
   }
   const [row] = await deps.db
@@ -26,7 +29,9 @@ export async function createCampaign(
     .values({
       template: input.template,
       audience: input.audience,
-      launchAt: input.launchAt,
+      launchAt,
+      title: custom ? input.title! : null,
+      body: custom ? input.body! : null,
       sendAt: input.sendAt ?? at,
       createdById: staffId,
       createdAt: at,
@@ -211,6 +216,7 @@ export async function dispatchNotifications(
           toRecipient(deps, member),
           await signInLink(deps, member),
           await unsubscribeLink(deps, member.id),
+          campaign,
         ),
       });
     }
@@ -249,7 +255,7 @@ export async function dispatchNotifications(
       pushResults.push({ delivery, outcome: { status: "SKIPPED" } });
       continue;
     }
-    const notice = campaignPush(campaign.template as CampaignTemplate, campaign.launchAt, toRecipient(deps, member));
+    const notice = campaignPush(campaign.template as CampaignTemplate, campaign.launchAt, toRecipient(deps, member), campaign);
     const outcomes = await Promise.all(mine.map((device) => deps.push.send(device, notice)));
     mine.forEach((device, index) => {
       if (outcomes[index]?.outcome === "gone") gone.push(device.id);
@@ -284,7 +290,7 @@ export async function dispatchNotifications(
  * What a campaign would send, to whom, before staff commit to it: the email and push as one member
  * would get them (with placeholder details), and how many members each channel reaches right now.
  */
-export async function previewCampaign(deps: Deps, template: CampaignTemplate, launchAt: Date) {
+export async function previewCampaign(deps: Deps, template: CampaignTemplate, launchAt: Date, custom?: { title: string; body: string }) {
   const [counts] = await deps.db.all<{ members: number; email: number; push: number }>(sql`
     select count(*) as members,
            count(*) filter (where email_opt_out_at is null) as email,
@@ -298,10 +304,10 @@ export async function previewCampaign(deps: Deps, template: CampaignTemplate, la
     referralLink: `${deps.config.publicUrl}/?ref=ABC1234`,
   };
   const live = emailLive(deps);
-  const email = campaignEmail(deps.config.publicUrl, template, launchAt, sample, `${deps.config.publicUrl}/app`, `${deps.config.publicUrl}/unsubscribe`);
+  const email = campaignEmail(deps.config.publicUrl, template, launchAt, sample, `${deps.config.publicUrl}/app`, `${deps.config.publicUrl}/unsubscribe`, custom);
   return {
     members: Number(counts?.members ?? 0),
     email: live ? { recipients: Number(counts?.email ?? 0), subject: email.subject, text: email.text } : null,
-    push: { recipients: Number(counts?.push ?? 0), ...campaignPush(template, launchAt, sample) },
+    push: { recipients: Number(counts?.push ?? 0), ...campaignPush(template, launchAt, sample, custom) },
   };
 }

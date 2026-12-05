@@ -1,7 +1,7 @@
-import { and, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull } from "drizzle-orm";
 import { PLACES_PER_INVITE, type CampaignTemplate } from "@creditpay/shared";
 import type { Deps } from "../config";
-import { notificationCampaigns, notificationDeliveries, pushSubscriptions, waitlistMembers } from "../db/schema";
+import { notificationCampaigns, pushSubscriptions, waitlistMembers } from "../db/schema";
 import type { PushNotice } from "../integrations/push/sender";
 import { campaignPush } from "./messages";
 import { toRecipient, userId, type Member } from "./waitlist";
@@ -44,21 +44,29 @@ export async function memberNotifications(deps: Deps, member: Member): Promise<I
     });
   }
 
-  // Announcements staff sent from /admin that included this member.
+  // Announcements staff sent from /admin to everyone on the list. They show here whether or not the
+  // member has push on (email is optional), for anyone who had joined when sending started.
   const sent = await deps.db
-    .selectDistinct({
+    .select({
       id: notificationCampaigns.id,
       template: notificationCampaigns.template,
       launchAt: notificationCampaigns.launchAt,
       startedAt: notificationCampaigns.startedAt,
+      title: notificationCampaigns.title,
+      body: notificationCampaigns.body,
     })
-    .from(notificationDeliveries)
-    .innerJoin(notificationCampaigns, eq(notificationDeliveries.campaignId, notificationCampaigns.id))
-    .where(and(eq(notificationDeliveries.memberId, member.id), isNotNull(notificationCampaigns.startedAt)))
+    .from(notificationCampaigns)
+    .where(
+      and(
+        isNotNull(notificationCampaigns.startedAt),
+        inArray(notificationCampaigns.status, ["SENDING", "SENT"]),
+        gte(notificationCampaigns.startedAt, member.createdAt),
+      ),
+    )
     .orderBy(desc(notificationCampaigns.startedAt))
     .limit(LIMIT);
   for (const campaign of sent) {
-    const notice = campaignPush(campaign.template as CampaignTemplate, campaign.launchAt, toRecipient(deps, member));
+    const notice = campaignPush(campaign.template as CampaignTemplate, campaign.launchAt, toRecipient(deps, member), campaign);
     items.push({
       id: `campaign-${campaign.id}`,
       kind: "announcement",

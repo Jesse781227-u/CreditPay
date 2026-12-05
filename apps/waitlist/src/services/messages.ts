@@ -119,6 +119,12 @@ export function signInEmail(publicUrl: string, to: Recipient, link: string): Ema
   };
 }
 
+/** A custom message's own words. */
+export interface CustomContent {
+  title: string | null;
+  body: string | null;
+}
+
 export function campaignEmail(
   publicUrl: string,
   template: CampaignTemplate,
@@ -126,9 +132,29 @@ export function campaignEmail(
   to: Recipient,
   link: string,
   unsubscribeUrl: string,
+  custom?: CustomContent,
 ): EmailMessage {
   const date = formatLaunchDate(launchAt);
   const name = escape(to.firstName);
+
+  if (template === "custom") {
+    const title = custom?.title ?? "";
+    const body = custom?.body ?? "";
+    return {
+      to: to.email,
+      subject: title,
+      unsubscribeUrl,
+      html: layout(publicUrl, {
+        preheader: body.slice(0, 90),
+        paragraphs: [`Hi ${name},`, ...body.split(/\n{2,}/).map((part) => escape(part).replace(/\n/g, "<br>"))],
+        button: { label: "Open CreditPay", url: link },
+        after: [],
+        footer: FOOTER,
+        unsubscribeUrl,
+      }),
+      text: textBody([`Hi ${to.firstName},`, body, link, `Unsubscribe: ${unsubscribeUrl}`]),
+    };
+  }
 
   if (template === "launch_day") {
     return {
@@ -179,7 +205,11 @@ export function campaignEmail(
   };
 }
 
-export function campaignPush(template: CampaignTemplate, launchAt: Date, _to: Omit<Recipient, "email">): PushNotice {
+export function campaignPush(template: CampaignTemplate, launchAt: Date, _to: Omit<Recipient, "email">, custom?: CustomContent): PushNotice {
+  if (template === "custom") {
+    // Opens the in-app list, where the same message waits for anyone who missed the push.
+    return { title: custom?.title ?? "", body: custom?.body ?? "", url: "/app?inbox=1", tag: "announcement" };
+  }
   if (template === "launch_day") {
     return { title: "CreditPay is live", body: "Thanks for waiting. Tap to get started.", url: "/app", tag: "launch" };
   }

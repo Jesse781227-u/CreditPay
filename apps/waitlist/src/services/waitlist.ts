@@ -1,4 +1,4 @@
-import { and, count, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import {
   crockford,
   DomainError,
@@ -467,36 +467,58 @@ export async function releaseDevice(deps: Deps, memberId: string): Promise<void>
 }
 
 /** Staff: find members by email, phone or name, for support. */
-export async function findMembers(deps: Deps, query: string) {
+export const MEMBERS_PAGE_SIZE = 50;
+
+/** Staff's member list: everyone, newest first, a page at a time. A query of 3+ characters narrows it. */
+export async function findMembers(deps: Deps, query: string, page = 1) {
   const q = query.trim().toLowerCase();
-  if (q.length < 3) return [];
   const digits = q.replace(/\D/g, "");
   const like = `%${q.replace(/[%_]/g, "")}%`;
-  const rows = await deps.db
-    .select()
-    .from(waitlistMembers)
-    .where(
-      or(
-        sql`lower(${waitlistMembers.email}) like ${like}`,
-        sql`lower(${waitlistMembers.fullName}) like ${like}`,
-        digits.length >= 4 ? sql`${waitlistMembers.phone} like ${`%${digits.slice(-10)}%`}` : sql`0`,
-        /^cp-?[0-9a-z]{4}-?[0-9a-z]{2}$/.test(q)
-          ? sql`replace(lower(${waitlistMembers.publicId}), '-', '') = ${q.replace(/-/g, "")}`
-          : sql`0`,
-      ),
-    )
-    .limit(20);
-  return rows.map((row) => ({
-    id: row.id,
-    userId: userId(row.publicId),
-    fullName: row.fullName,
-    email: row.email,
-    phone: row.phone,
-    city: row.city,
-    state: row.state,
-    joinedAt: row.createdAt.toISOString(),
-    device: row.deviceKey ? { label: row.deviceAgent, since: row.deviceBoundAt?.toISOString() ?? null } : null,
-  }));
+  const filter =
+    q.length >= 3
+      ? or(
+          sql`lower(${waitlistMembers.email}) like ${like}`,
+          sql`lower(${waitlistMembers.fullName}) like ${like}`,
+          digits.length >= 4 ? sql`${waitlistMembers.phone} like ${`%${digits.slice(-10)}%`}` : sql`0`,
+          /^cp-?[0-9a-z]{4}-?[0-9a-z]{2}$/.test(q)
+            ? sql`replace(lower(${waitlistMembers.publicId}), '-', '') = ${q.replace(/-/g, "")}`
+            : sql`0`,
+        )
+      : undefined;
+  const [rows, [counted]] = await Promise.all([
+    deps.db
+      .select({
+        member: waitlistMembers,
+        // Friends who joined with this member's code.
+        invited: sql<number>`(select count(*) from waitlist_members f where f.referred_by_id = ${waitlistMembers.id})`,
+      })
+      .from(waitlistMembers)
+      .where(filter)
+      .orderBy(desc(waitlistMembers.createdAt))
+      .limit(MEMBERS_PAGE_SIZE)
+      .offset((page - 1) * MEMBERS_PAGE_SIZE),
+    deps.db.select({ n: count() }).from(waitlistMembers).where(filter),
+  ]);
+  return {
+    total: Number(counted?.n ?? 0),
+    page,
+    pageSize: MEMBERS_PAGE_SIZE,
+    members: rows.map(({ member: row, invited }) => ({
+      id: row.id,
+      userId: userId(row.publicId),
+      fullName: row.fullName,
+      email: row.email,
+      phone: row.phone,
+      area: row.area,
+      city: row.city,
+      state: row.state,
+      salary: row.salaryRange,
+      invited: Number(invited),
+      referred: row.referredById !== null,
+      joinedAt: row.createdAt.toISOString(),
+      device: row.deviceKey ? { label: row.deviceAgent, since: row.deviceBoundAt?.toISOString() ?? null } : null,
+    })),
+  };
 }
 
 /** Always answers the same way, so it cannot be used to test who is on the list. */
