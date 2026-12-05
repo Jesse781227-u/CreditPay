@@ -47,8 +47,10 @@ self.addEventListener("push", (event) => {
   event.waitUntil(
     self.registration.showNotification(notice.title, {
       body: notice.body,
+      // The colour logo beside the message, and the status-bar badge: the mark in white on transparent,
+      // because Android draws a badge from its shape only (a square icon shows as a plain white square).
       icon: "/icons/icon-192.png",
-      badge: "/icons/icon-192.png",
+      badge: "/icons/badge-96.png",
       tag: notice.tag,
       data: { url: notice.url },
     }),
