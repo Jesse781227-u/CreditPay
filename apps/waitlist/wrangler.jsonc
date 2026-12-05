@@ -37,7 +37,9 @@
       // Served at creditpay-waitlist.creditpay.workers.dev until a custom domain is added.
       "workers_dev": true,
       "preview_urls": false,
-      "assets": { "directory": "../web/dist", "binding": "ASSETS" },
+      // The home page goes through the Worker so share-preview links become absolute and invite
+      // codes reach the install manifest (lib/share-meta.ts). Other files are served directly.
+      "assets": { "directory": "../web/dist", "binding": "ASSETS", "run_worker_first": ["/", "/index.html"] },
       "d1_databases": [
         {
           "binding": "DB",
