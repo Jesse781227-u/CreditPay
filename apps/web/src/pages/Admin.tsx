@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
 import { SALARY_RANGES } from "@creditpay/shared";
 import { ApiError, call, staffToken } from "../api";
 import { Logo } from "../brand/Logo";
@@ -46,8 +46,48 @@ const storedRoles = (): string[] => {
 };
 
 const number = new Intl.NumberFormat("en-NG");
-const when = (iso: string) =>
-  new Intl.DateTimeFormat("en-NG", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Africa/Lagos" }).format(new Date(iso));
+/** "Wed 9 Dec 2026, 09:00 WAT": day before month, 24-hour, always Lagos time whatever the laptop's zone. */
+const when = (iso: string) => {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-GB", {
+      weekday: "short",
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone: "Africa/Lagos",
+    })
+      .formatToParts(new Date(iso))
+      .map((part) => [part.type, part.value]),
+  );
+  return `${parts.weekday} ${parts.day} ${parts.month} ${parts.year}, ${parts.hour}:${parts.minute} WAT`;
+};
+
+/** Lagos is UTC+1 all year, with no daylight saving. */
+const WAT_MS = 60 * 60 * 1000;
+/** A date/time typed as Lagos time ("2026-12-09T09:00") to the real moment. */
+const fromWat = (value: string) => new Date(`${value}:00+01:00`);
+/** The real moment as a Lagos date/time for an input. */
+const toWatInput = (date: Date) => new Date(date.getTime() + WAT_MS).toISOString().slice(0, 16);
+
+/** A centred dialog for decisions that can't be undone. Escape or the backdrop closes it. */
+function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div className="admin-dialog-backdrop" onClick={(event) => event.target === event.currentTarget && onClose()}>
+      <div className="admin-dialog" role="dialog" aria-modal="true" aria-label={title}>
+        <h2>{title}</h2>
+        {children}
+      </div>
+    </div>
+  );
+}
 const pct = (part: number, whole: number) => (whole ? `${Math.round((part / whole) * 100)}%` : "0%");
 
 /* ---------------- Sign in ---------------- */
@@ -112,7 +152,8 @@ function BarList({ rows, label }: { rows: (Row & { label: string; sub?: string }
             {row.sub && <small>{row.sub}</small>}
           </span>
           <span className="bar-track">
-            <span className="bar bar-members" style={{ width: `${(row.members / max) * 100}%` }} />
+            {/* Nothing drawn for zero, so an empty row can't be read as a small amount. */}
+            {row.members > 0 && <span className="bar bar-members" style={{ width: `${(row.members / max) * 100}%` }} />}
           </span>
           <span className="bar-value">
             {number.format(row.members)}
@@ -148,9 +189,10 @@ function Daily({ days }: { days: Summary["byDay"] }) {
 
 /* ---------------- Campaigns ---------------- */
 
-function toLocalInput(date: Date): string {
-  const offset = date.getTimezoneOffset() * 60_000;
-  return new Date(date.getTime() - offset).toISOString().slice(0, 16);
+interface Preview {
+  members: number;
+  email: { recipients: number; subject: string; text: string } | null;
+  push: { recipients: number; title: string; body: string };
 }
 
 function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: boolean; onSignOut: () => void }) {
@@ -158,13 +200,15 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
   const [template, setTemplate] = useState<Campaign["template"]>("verify_reminder");
   const audience: Campaign["audience"] = "all";
   const [launch, setLaunch] = useState(() => {
+    // Four days out, 09:00 Lagos time.
     const date = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000);
-    date.setHours(9, 0, 0, 0);
-    return toLocalInput(date);
+    return `${toWatInput(date).slice(0, 10)}T09:00`;
   });
-  const [sendNow, setSendNow] = useState(false);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  // The decision being confirmed: what goes out, to how many, and when.
+  const [pending, setPending] = useState<{ now: boolean; preview: Preview } | null>(null);
+  const [typed, setTyped] = useState("");
 
   const load = useCallback(async () => {
     try {
@@ -180,30 +224,47 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
     return () => clearInterval(timer);
   }, [load]);
 
-  const launchAt = new Date(launch);
-  const sendAt = sendNow || template === "launch_day" ? new Date() : new Date(launchAt.getTime() - 48 * 60 * 60 * 1000);
-  const sendInPast = !sendNow && template === "verify_reminder" && sendAt.getTime() < Date.now();
+  const launchAt = fromWat(launch);
+  const validLaunch = !Number.isNaN(launchAt.getTime());
+  // The 48-hour message goes out 48 hours before launch; the launch message goes out at launch.
+  const sendAt = validLaunch ? new Date(launchAt.getTime() - (template === "verify_reminder" ? 48 * 60 * 60 * 1000 : 0)) : null;
+  const sendAtPassed = sendAt !== null && sendAt.getTime() <= Date.now();
 
-  async function schedule(event: FormEvent) {
-    event.preventDefault();
-    if (Number.isNaN(launchAt.getTime())) {
+  async function review(now: boolean) {
+    if (!validLaunch) {
       setError("Choose the launch date and time");
       return;
     }
-    const sendsNow = sendNow || template === "launch_day" || sendInPast;
-    const message = sendsNow
-      ? `Send "${TEMPLATE_LABEL[template]}" to ${AUDIENCE_LABEL[audience].toLowerCase()} now?`
-      : `Schedule "${TEMPLATE_LABEL[template]}" for ${when(sendAt.toISOString())}?`;
-    if (!window.confirm(message)) return;
+    setBusy(true);
+    setError("");
+    try {
+      const preview = await call<Preview>(
+        "GET",
+        `/admin/waitlist/campaigns/preview?template=${template}&launchAt=${encodeURIComponent(launchAt.toISOString())}`,
+        undefined,
+        token,
+      );
+      setTyped("");
+      setPending({ now: now || sendAtPassed, preview });
+    } catch (caught) {
+      setError((caught as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function commit() {
+    if (!pending || !sendAt) return;
     setBusy(true);
     setError("");
     try {
       await call(
         "POST",
         "/admin/waitlist/campaigns",
-        { template, audience, launchAt: launchAt.toISOString(), ...(sendsNow ? {} : { sendAt: sendAt.toISOString() }) },
+        { template, audience, launchAt: launchAt.toISOString(), ...(pending.now ? {} : { sendAt: sendAt.toISOString() }) },
         token,
       );
+      setPending(null);
       await load();
     } catch (caught) {
       setError((caught as ApiError).message);
@@ -212,12 +273,17 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
     }
   }
 
+  const reach = pending ? Math.max(pending.preview.email?.recipients ?? 0, pending.preview.push.recipients) : 0;
+
   return (
     <section className="panel">
       <h2>Notifications</h2>
-      <p className="panel-lede">Sent by email and, where members turned on alerts, push. Sending runs every minute in batches.</p>
+      <p className="panel-lede">
+        Sent by email (when an email service is set up) and by push to members who turned on notifications. Sending runs every
+        minute in batches. All times are Lagos time (WAT).
+      </p>
       {canNotify ? (
-        <form className="campaign-form" onSubmit={schedule}>
+        <form className="campaign-form" onSubmit={(event) => event.preventDefault()}>
           <label>
             Message
             <select value={template} onChange={(event) => setTemplate(event.target.value as Campaign["template"])}>
@@ -227,28 +293,96 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
           </label>
           <p className="panel-lede">Goes to {AUDIENCE_LABEL.all.toLowerCase()}.</p>
           <label>
-            Launch date and time (your time zone)
-            <input type="datetime-local" value={launch} onChange={(event) => setLaunch(event.target.value)} required />
+            Launch date and time, Lagos time (WAT)
+            <input type="datetime-local" lang="en-GB" value={launch} onChange={(event) => setLaunch(event.target.value)} required />
           </label>
-          {template === "verify_reminder" && (
-            <label className="inline">
-              <input type="checkbox" checked={sendNow} onChange={(event) => setSendNow(event.target.checked)} />
-              Send now instead of 48 hours before launch
-            </label>
-          )}
           <p className="campaign-when">
-            {template === "launch_day" || sendNow || sendInPast
-              ? "Sends as soon as you confirm."
-              : `Sends ${when(sendAt.toISOString())} (Lagos time).`}
-            {sendInPast && " The 48-hour point has already passed."}
+            {validLaunch && sendAt ? (
+              <>
+                Launch: <strong>{when(launchAt.toISOString())}</strong>
+                <br />
+                {sendAtPassed ? (
+                  <>That send time has passed, so this would go out as soon as you confirm.</>
+                ) : (
+                  <>
+                    Sends: <strong>{when(sendAt.toISOString())}</strong>
+                    {template === "verify_reminder" && " (48 hours before launch)"}
+                  </>
+                )}
+              </>
+            ) : (
+              "Choose the launch date and time."
+            )}
           </p>
           {error && <p className="field-error">{error}</p>}
-          <button className="btn" type="submit" disabled={busy}>
-            {busy ? <Spinner /> : template === "launch_day" || sendNow || sendInPast ? "Send" : "Schedule"}
-          </button>
+          <div className="campaign-buttons">
+            {!sendAtPassed && (
+              <button className="btn" type="button" disabled={busy || !validLaunch} onClick={() => void review(false)}>
+                {busy && !pending ? <Spinner /> : "Schedule…"}
+              </button>
+            )}
+            <button className="btn btn-outline" type="button" disabled={busy || !validLaunch} onClick={() => void review(true)}>
+              Send now…
+            </button>
+          </div>
         </form>
       ) : (
         <p className="panel-lede">Your role can view notifications but not send them.</p>
+      )}
+
+      {pending && sendAt && (
+        <Dialog title={pending.now ? "Send this now?" : "Schedule this message?"} onClose={() => setPending(null)}>
+          <p className="dialog-lede">
+            <strong>{TEMPLATE_LABEL[template]}</strong> to {AUDIENCE_LABEL[audience].toLowerCase()} ({number.format(pending.preview.members)}{" "}
+            {pending.preview.members === 1 ? "member" : "members"}).{" "}
+            {pending.now ? "It starts going out within a minute and can't be stopped once sending starts." : `Sends ${when(sendAt.toISOString())}. You can cancel it until then.`}
+          </p>
+          <div className="preview-grid">
+            <div className="preview-card">
+              <h3>Push · {number.format(pending.preview.push.recipients)} {pending.preview.push.recipients === 1 ? "member" : "members"}</h3>
+              <p className="preview-push">
+                <strong>{pending.preview.push.title}</strong>
+                <span>{pending.preview.push.body}</span>
+              </p>
+            </div>
+            <div className="preview-card">
+              {pending.preview.email ? (
+                <>
+                  <h3>Email · {number.format(pending.preview.email.recipients)} {pending.preview.email.recipients === 1 ? "member" : "members"}</h3>
+                  <p>
+                    <strong>{pending.preview.email.subject}</strong>
+                  </p>
+                  <pre className="preview-email">{pending.preview.email.text}</pre>
+                </>
+              ) : (
+                <>
+                  <h3>Email · off</h3>
+                  <p className="dialog-lede">No email service is set up, so this goes by push only.</p>
+                </>
+              )}
+            </div>
+          </div>
+          {reach === 0 && <p className="field-error">Nobody would receive this yet: no members have notifications on{pending.preview.email ? " or email" : ""}.</p>}
+          {pending.now && (
+            <label className="dialog-confirm">
+              Type <strong>SEND</strong> to confirm
+              <input value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" autoFocus />
+            </label>
+          )}
+          <div className="dialog-actions">
+            <button className="btn btn-outline" type="button" onClick={() => setPending(null)}>
+              Back
+            </button>
+            <button
+              className={`btn${pending.now ? " btn-danger" : ""}`}
+              type="button"
+              disabled={busy || (pending.now && typed.trim().toUpperCase() !== "SEND")}
+              onClick={() => void commit()}
+            >
+              {busy ? <Spinner /> : pending.now ? `Send to ${number.format(reach)} now` : "Schedule"}
+            </button>
+          </div>
+        </Dialog>
       )}
 
       <table className="table campaigns">
@@ -298,7 +432,7 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
                     className="link"
                     type="button"
                     onClick={async () => {
-                      if (!window.confirm("Cancel this message?")) return;
+                      if (!window.confirm(`Cancel "${TEMPLATE_LABEL[campaign.template]}", due ${when(campaign.sendAt)}?`)) return;
                       await call("POST", `/admin/waitlist/campaigns/${campaign.id}/cancel`, undefined, token).catch(() => undefined);
                       await load();
                     }}
@@ -322,6 +456,17 @@ export default function Admin() {
   const [summary, setSummary] = useState<Summary | null>(null);
   const [error, setError] = useState("");
   const [downloading, setDownloading] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [exportTyped, setExportTyped] = useState("");
+
+  // Staff pages stay out of search engines (the server also sends a noindex header).
+  useEffect(() => {
+    const meta = document.createElement("meta");
+    meta.name = "robots";
+    meta.content = "noindex, nofollow";
+    document.head.appendChild(meta);
+    return () => meta.remove();
+  }, []);
 
   const signOut = useCallback(() => {
     void call("POST", "/staff/logout", undefined, staffToken.get()).catch(() => undefined);
@@ -363,6 +508,7 @@ export default function Admin() {
 
   async function download() {
     if (!token) return;
+    setExporting(false);
     setDownloading(true);
     try {
       const response = await fetch("/api/v1/admin/waitlist/export.csv", { headers: { authorization: `Bearer ${token}` } });
@@ -393,14 +539,52 @@ export default function Admin() {
           <button className="btn btn-small btn-outline" type="button" onClick={() => void load()}>
             Refresh
           </button>
-          <button className="btn btn-small btn-dark" type="button" onClick={download} disabled={downloading}>
-            {downloading ? <Spinner /> : "Download CSV"}
+          <button
+            className="btn btn-small btn-outline"
+            type="button"
+            onClick={() => {
+              setExportTyped("");
+              setExporting(true);
+            }}
+            disabled={downloading || !summary}
+          >
+            {downloading ? <Spinner /> : (
+              <>
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />
+                </svg>
+                Export CSV
+              </>
+            )}
           </button>
           <button className="link" type="button" onClick={signOut}>
             Sign out
           </button>
         </div>
       </header>
+
+      {exporting && summary && (
+        <Dialog title="Export the member list?" onClose={() => setExporting(false)}>
+          <p className="dialog-lede">
+            The file holds personal data for <strong>{number.format(summary.totals.members)}</strong>{" "}
+            {summary.totals.members === 1 ? "member" : "members"}: names, phone numbers, emails, areas and salary ranges. Keep it
+            on a work device, share it only with people who need it, and delete it when you're done. This export is logged
+            with your name.
+          </p>
+          <label className="dialog-confirm">
+            Type <strong>{summary.totals.members}</strong> to confirm
+            <input value={exportTyped} onChange={(event) => setExportTyped(event.target.value)} inputMode="numeric" autoComplete="off" autoFocus />
+          </label>
+          <div className="dialog-actions">
+            <button className="btn btn-outline" type="button" onClick={() => setExporting(false)}>
+              Cancel
+            </button>
+            <button className="btn" type="button" disabled={exportTyped.trim() !== String(summary.totals.members)} onClick={() => void download()}>
+              Export
+            </button>
+          </div>
+        </Dialog>
+      )}
 
       {error && (
         <p className="form-error admin-error" role="alert">
@@ -511,6 +695,8 @@ export default function Admin() {
           <Campaigns token={token} canNotify={canNotify} onSignOut={signOut} />
 
           <Members token={token} canRelease={canRelease} onSignOut={signOut} />
+
+          <Activity token={token} />
         </main>
       )}
     </div>
@@ -554,16 +740,40 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
     }
   }
 
-  async function release(member: FoundMember) {
-    if (
-      !window.confirm(
-        `Release ${member.fullName}'s phone? They'll be signed out there. The next phone that opens their emailed sign-in link becomes their device.`,
-      )
-    )
-      return;
+  // Releasing: the member whose phone is being freed, then the sign-in link to send them.
+  const [releasing, setReleasing] = useState<FoundMember | null>(null);
+  const [reason, setReason] = useState("");
+  const [note, setNote] = useState("");
+  const [linkFor, setLinkFor] = useState<{ member: FoundMember; link: string; phone: string; firstName: string } | null>(null);
+  const [working, setWorking] = useState(false);
+
+  async function release() {
+    if (!releasing || !reason) return;
+    setWorking(true);
+    setError("");
     try {
-      await call("POST", `/admin/waitlist/members/${member.id}/release-device`, undefined, token);
+      await call("POST", `/admin/waitlist/members/${releasing.id}/release-device`, { reason, note }, token);
+      const member = releasing;
+      setReleasing(null);
       await search();
+      await createLink(member);
+    } catch (caught) {
+      setError((caught as ApiError).message);
+    } finally {
+      setWorking(false);
+    }
+  }
+
+  async function createLink(member: FoundMember) {
+    setError("");
+    try {
+      const result = await call<{ link: string; phone: string; firstName: string }>(
+        "POST",
+        `/admin/waitlist/members/${member.id}/sign-in-link`,
+        undefined,
+        token,
+      );
+      setLinkFor({ member, ...result });
     } catch (caught) {
       setError((caught as ApiError).message);
     }
@@ -573,8 +783,9 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
     <section className="panel">
       <h2>Members and phones</h2>
       <p className="panel-lede">
-        Each account works on one phone, and each phone holds one account. When someone loses or changes phones, release
-        their old one here, then ask them to sign in on the new phone.
+        Each account works on one phone, and each phone holds one account. When someone loses or changes phones, check it's
+        really them (they should message from the WhatsApp number on the account and tell you their User ID), release the old
+        phone here, then send them the sign-in link on WhatsApp.
       </p>
       <form className="member-search" onSubmit={search}>
         <input
@@ -622,8 +833,21 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
                 </td>
                 <td>
                   {row.device && canRelease && (
-                    <button className="link" type="button" onClick={() => void release(row)}>
+                    <button
+                      className="link"
+                      type="button"
+                      onClick={() => {
+                        setReason("");
+                        setNote("");
+                        setReleasing(row);
+                      }}
+                    >
                       Release phone
+                    </button>
+                  )}
+                  {!row.device && canRelease && (
+                    <button className="link" type="button" onClick={() => void createLink(row)}>
+                      Sign-in link
                     </button>
                   )}
                 </td>
@@ -632,6 +856,146 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
           </tbody>
         </table>
       )}
+      {releasing && (
+        <Dialog title={`Release ${releasing.fullName}'s phone?`} onClose={() => setReleasing(null)}>
+          <p className="dialog-lede">
+            They'll be signed out on {releasing.device?.label ?? "their current phone"}, and that phone's notifications stop. Only
+            do this once you're sure it's really them: the request should come from the WhatsApp number on the
+            account, <strong>{releasing.phone}</strong>, and they should know their User ID, <strong>{releasing.userId}</strong>. This is logged with your name.
+          </p>
+          <label className="dialog-confirm">
+            Reason
+            <select value={reason} onChange={(event) => setReason(event.target.value)}>
+              <option value="">Choose…</option>
+              <option value="lost_or_stolen">Phone lost or stolen</option>
+              <option value="new_phone">Changed to a new phone</option>
+              <option value="reset_phone">Phone was reset or the app removed</option>
+              <option value="other">Other (explain below)</option>
+            </select>
+          </label>
+          <label className="dialog-confirm">
+            Note {reason === "other" ? "(required)" : "(optional)"}
+            <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder="e.g. Called from the account number, confirmed User ID" />
+          </label>
+          <div className="dialog-actions">
+            <button className="btn btn-outline" type="button" onClick={() => setReleasing(null)}>
+              Cancel
+            </button>
+            <button
+              className="btn btn-danger"
+              type="button"
+              disabled={working || !reason || (reason === "other" && !note.trim())}
+              onClick={() => void release()}
+            >
+              {working ? <Spinner /> : "Release phone"}
+            </button>
+          </div>
+        </Dialog>
+      )}
+
+      {linkFor && (
+        <Dialog title={`Sign-in link for ${linkFor.member.fullName}`} onClose={() => setLinkFor(null)}>
+          <p className="dialog-lede">
+            Send this only to the WhatsApp number on the account, {linkFor.phone}. It works for 7 days and opens their account on
+            the first phone that uses it. On iPhone they install CreditPay first, then paste the link under{" "}
+            <strong>Sign in</strong> in the app.
+          </p>
+          <input className="dialog-link" readOnly value={linkFor.link} onFocus={(event) => event.target.select()} aria-label="Sign-in link" />
+          <div className="dialog-actions">
+            <button className="btn btn-outline" type="button" onClick={() => void navigator.clipboard?.writeText(linkFor.link)}>
+              Copy link
+            </button>
+            <a
+              className="btn"
+              href={`https://wa.me/${linkFor.phone.replace(/\D/g, "")}?text=${encodeURIComponent(
+                `Hi ${linkFor.firstName}, here's your CreditPay sign-in link. Open CreditPay on your new phone, tap Sign in, and paste it there (on Android you can just tap it): ${linkFor.link}`,
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Send on WhatsApp
+            </a>
+          </div>
+        </Dialog>
+      )}
+    </section>
+  );
+}
+
+interface ActivityRow {
+  id: string;
+  staffEmail: string;
+  action: string;
+  target: string | null;
+  details: Record<string, unknown> | null;
+  at: string;
+}
+
+const ACTION_LABEL: Record<string, string> = {
+  export: "Exported the member list",
+  "campaign.create": "Scheduled a message",
+  "campaign.cancel": "Cancelled a message",
+  "device.release": "Released a member's phone",
+  "signin_link.create": "Made a sign-in link",
+};
+
+const REASON_LABEL: Record<string, string> = {
+  lost_or_stolen: "phone lost or stolen",
+  new_phone: "new phone",
+  reset_phone: "phone reset",
+  other: "other",
+};
+
+function describe(row: ActivityRow): string {
+  const d = row.details ?? {};
+  if (row.action === "export" && typeof d.rows === "number") return `${number.format(d.rows)} rows`;
+  if (row.action === "campaign.create" && typeof d.template === "string") {
+    return `${TEMPLATE_LABEL[d.template as Campaign["template"]] ?? d.template}${typeof d.sendAt === "string" ? `, sends ${when(d.sendAt)}` : ""}`;
+  }
+  if (row.action === "device.release") return [REASON_LABEL[String(d.reason)] ?? "", String(d.note ?? "")].filter(Boolean).join(": ");
+  return "";
+}
+
+/** Every export, send, cancel, phone release and sign-in link, newest first. Read-only. */
+function Activity({ token }: { token: string }) {
+  const [rows, setRows] = useState<ActivityRow[] | null>(null);
+  useEffect(() => {
+    void call<ActivityRow[]>("GET", "/admin/waitlist/activity", undefined, token)
+      .then(setRows)
+      .catch(() => setRows([]));
+  }, [token]);
+  return (
+    <section className="panel">
+      <h2>Activity log</h2>
+      <p className="panel-lede">Who exported data, sent or cancelled messages, released phones or made sign-in links. Latest 100.</p>
+      <table className="table">
+        <thead>
+          <tr>
+            <th>When</th>
+            <th>Who</th>
+            <th>What</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows?.length === 0 && (
+            <tr>
+              <td colSpan={3} className="empty">
+                Nothing yet.
+              </td>
+            </tr>
+          )}
+          {rows?.map((row) => (
+            <tr key={row.id}>
+              <td>{when(row.at)}</td>
+              <td>{row.staffEmail}</td>
+              <td>
+                {ACTION_LABEL[row.action] ?? row.action}
+                {describe(row) && <small>{describe(row)}</small>}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </section>
   );
 }

@@ -3,6 +3,7 @@ import { memberToken } from "./api";
 import { navigate, usePath } from "./router";
 import Landing from "./pages/Landing";
 import { LogoLoader } from "./brand/Logo";
+import { InstallGate } from "./InstallGate";
 import Me from "./pages/Me";
 import SignIn from "./pages/SignIn";
 
@@ -15,6 +16,21 @@ const Leaderboard = lazy(() => import("./pages/Leaderboard"));
 
 export default function App() {
   const path = usePath();
+  // Every app page runs only as the installed app; in a browser tab it asks to install instead.
+  if (path === "/app" || path.startsWith("/app/")) return <InstallGate>{appPage(path)}</InstallGate>;
+  // Older links.
+  if (path === "/join" || path === "/me" || path === "/signin") return <Redirect to={path === "/signin" ? "/app/signin" : `/app${location.search}`} />;
+  if (path.startsWith("/admin")) {
+    return (
+      <Suspense fallback={<LogoLoader />}>
+        <Admin />
+      </Suspense>
+    );
+  }
+  return <Landing />;
+}
+
+function appPage(path: string) {
   if (path === "/app") {
     // Signed in, or opening an emailed link: the member's page. Otherwise the sign-up flow.
     if (memberToken.get() || new URLSearchParams(location.search).has("link")) return <Me />;
@@ -32,16 +48,7 @@ export default function App() {
     );
   }
   if (path === "/app/signin") return <SignIn />;
-  // Older links.
-  if (path === "/join" || path === "/me" || path === "/signin") return <Redirect to={path === "/signin" ? "/app/signin" : `/app${location.search}`} />;
-  if (path.startsWith("/admin")) {
-    return (
-      <Suspense fallback={<LogoLoader />}>
-        <Admin />
-      </Suspense>
-    );
-  }
-  return <Landing />;
+  return <Redirect to="/app" />;
 }
 
 function Redirect({ to }: { to: string }) {

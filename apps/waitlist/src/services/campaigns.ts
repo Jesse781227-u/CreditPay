@@ -4,7 +4,7 @@ import type { Deps } from "../config";
 import { chunks } from "../db/client";
 import { notificationCampaigns, notificationDeliveries, pushSubscriptions } from "../db/schema";
 import { campaignEmail, campaignPush } from "./messages";
-import { membersById, now, signInLink, toRecipient, unsubscribeLink } from "./waitlist";
+import { emailLive, membersById, now, signInLink, toRecipient, unsubscribeLink } from "./waitlist";
 
 type Campaign = typeof notificationCampaigns.$inferSelect;
 type Delivery = typeof notificationDeliveries.$inferSelect;
@@ -79,16 +79,22 @@ async function startDueCampaigns(deps: Deps): Promise<void> {
     // Everyone on the list. ("unverified" was an audience while emails needed confirming.)
     const audience = "";
     const stamp = at.getTime();
+    // No email service: no email rows, so nothing is counted as sent that never left.
+    const emails = emailLive(deps)
+      ? [
+          d1
+            .prepare(
+              `insert into notification_deliveries (id, campaign_id, member_id, channel, created_at)
+               select lower(hex(randomblob(16))), ?1, m.id, 'EMAIL', ?2 from waitlist_members m
+               where m.email_opt_out_at is null ${audience}
+               on conflict do nothing`,
+            )
+            .bind(campaign.id, stamp),
+        ]
+      : [];
     // One batch is one D1 transaction: the rows and the status change land together.
     await d1.batch([
-      d1
-        .prepare(
-          `insert into notification_deliveries (id, campaign_id, member_id, channel, created_at)
-           select lower(hex(randomblob(16))), ?1, m.id, 'EMAIL', ?2 from waitlist_members m
-           where m.email_opt_out_at is null ${audience}
-           on conflict do nothing`,
-        )
-        .bind(campaign.id, stamp),
+      ...emails,
       d1
         .prepare(
           `insert into notification_deliveries (id, campaign_id, member_id, channel, created_at)
@@ -272,4 +278,30 @@ export async function dispatchNotifications(
       and not exists (select 1 from notification_deliveries d where d.campaign_id = notification_campaigns.id and d.status = 'PENDING')`);
 
   return { emails: emailsSent, pushes: pushesSent };
+}
+
+/**
+ * What a campaign would send, to whom, before staff commit to it: the email and push as one member
+ * would get them (with placeholder details), and how many members each channel reaches right now.
+ */
+export async function previewCampaign(deps: Deps, template: CampaignTemplate, launchAt: Date) {
+  const [counts] = await deps.db.all<{ members: number; email: number; push: number }>(sql`
+    select count(*) as members,
+           count(*) filter (where email_opt_out_at is null) as email,
+           (select count(distinct member_id) from push_subscriptions where disabled_at is null) as push
+    from waitlist_members`);
+  const sample = {
+    firstName: "Ada",
+    email: "ada@example.com",
+    emailVerified: false,
+    phoneVerified: false,
+    referralLink: `${deps.config.publicUrl}/?ref=ABC1234`,
+  };
+  const live = emailLive(deps);
+  const email = campaignEmail(deps.config.publicUrl, template, launchAt, sample, `${deps.config.publicUrl}/app`, `${deps.config.publicUrl}/unsubscribe`);
+  return {
+    members: Number(counts?.members ?? 0),
+    email: live ? { recipients: Number(counts?.email ?? 0), subject: email.subject, text: email.text } : null,
+    push: { recipients: Number(counts?.push ?? 0), ...campaignPush(template, launchAt, sample) },
+  };
 }

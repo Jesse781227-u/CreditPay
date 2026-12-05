@@ -34,7 +34,10 @@ export interface Env {
 async function withShareMeta(response: Response, env: Env, url: URL): Promise<Response> {
   if (!(response.headers.get("content-type") ?? "").includes("text/html")) return response;
   const html = servePage(await response.text(), env.ENVIRONMENT === "local" ? url.origin : env.PUBLIC_URL, url);
-  return new Response(html, { status: response.status, headers: response.headers });
+  const headers = new Headers(response.headers);
+  // The staff pages stay out of search results.
+  if (url.pathname.startsWith("/admin")) headers.set("x-robots-tag", "noindex, nofollow");
+  return new Response(html, { status: response.status, headers });
 }
 
 const LOCAL_SECRET = "local-only-secret-not-for-production-use";

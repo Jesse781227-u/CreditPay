@@ -3,7 +3,7 @@ import hero from "../assets/hero.jpg";
 import { memberToken, referral, waitlist } from "../api";
 import { InstallSheet } from "../InstallSheet";
 import { carryReferralIntoInstall, hasPrompt, onInstallReady, platform, promptInstall, takeReopenRequest, type Platform } from "../install";
-import { navigate, onLink } from "../router";
+import { onLink } from "../router";
 import { Logo, LogoMark } from "../brand/Logo";
 import { Icon as Glyph, LaurelArt, Medal } from "../icons";
 import { reducedMotion, useReveal } from "../motion";
@@ -246,10 +246,11 @@ export default function Landing() {
   }, [signedIn]);
   const join = (event: MouseEvent<HTMLAnchorElement>) => {
     const kind = platform();
-    if (kind === "desktop" && !signedIn && hasPrompt()) {
-      // For now the PWA can also be installed on a PC (Chrome or Edge), then it opens as its own window.
+    if (kind === "desktop" && hasPrompt()) {
+      // The app can also be installed on a PC (Chrome or Edge), where it opens in its own window.
+      // Cancelled or not, the browser tab never runs the app: /app only shows how to install.
       event.preventDefault();
-      void promptInstall().finally(() => navigate("/app"));
+      void promptInstall();
       return;
     }
     if (signedIn || kind === "installed" || kind === "desktop") {

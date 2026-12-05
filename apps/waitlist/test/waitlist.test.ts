@@ -555,8 +555,17 @@ describe("device lock", () => {
     const found = await call("GET", "/admin/waitlist/members?q=ada@ex", reader);
     expect(found.body.data[0]).toMatchObject({ id: member!.id, device: { label: null } });
 
-    const released = await call("POST", `/admin/waitlist/members/${member!.id}/release-device`, reader);
+    // A reason is required, and the release is logged.
+    expect((await call("POST", `/admin/waitlist/members/${member!.id}/release-device`, reader)).status).toBe(400);
+    expect((await call("POST", `/admin/waitlist/members/${member!.id}/sign-in-link`, reader)).status).toBe(409);
+    const released = await call("POST", `/admin/waitlist/members/${member!.id}/release-device`, reader, { reason: "lost_or_stolen", note: "Called from the account number" });
     expect(released.status).toBe(200);
+    // With the phone freed, support can make a sign-in link to send on WhatsApp.
+    const made = await call("POST", `/admin/waitlist/members/${member!.id}/sign-in-link`, reader);
+    expect(made.body.data).toMatchObject({ phone: "+2348031234567", firstName: "Ada", link: expect.stringContaining("/app?link=") });
+    const log = (await call("GET", "/admin/waitlist/activity", reader)).body.data;
+    expect(log.map((row: { action: string }) => row.action)).toEqual(["signin_link.create", "device.release"]);
+    expect(log[1]).toMatchObject({ target: member!.id, details: { reason: "lost_or_stolen", note: "Called from the account number" } });
     expect((await call("GET", "/waitlist/me", token, undefined, ctx.app, phone)).status).toBe(401);
 
     // A phone that already holds another account can't take it.
@@ -685,5 +694,33 @@ describe("share previews", () => {
     expect(absoluteShareMeta(html, "https://creditpay.test/")).toBe(
       '<meta property="og:image" content="https://creditpay.test/og.jpg" /><meta name="twitter:image" content="https://creditpay.test/og.jpg" /><meta property="og:title" content="/x" />',
     );
+  });
+});
+
+describe("admin safety", () => {
+  it("logs exports, previews a message with recipient counts, and never counts emails it can't send", async () => {
+    await join();
+    const admin = await signInStaff(ctx, "super_admin");
+    const csv = await ctx.app.request("/api/v1/admin/waitlist/export.csv", { headers: { authorization: `Bearer ${admin}` } });
+    expect(csv.headers.get("x-robots-tag")).toMatch(/noindex/);
+    const [entry] = (await call("GET", "/admin/waitlist/activity", admin)).body.data;
+    expect(entry).toMatchObject({ action: "export", details: { rows: 1 } });
+
+    const launchAt = new Date(Date.now() + 96 * 60 * 60 * 1000).toISOString();
+    const preview = (await call("GET", `/admin/waitlist/campaigns/preview?template=verify_reminder&launchAt=${encodeURIComponent(launchAt)}`, admin)).body.data;
+    expect(preview).toMatchObject({ members: 1, email: { recipients: 1, subject: expect.stringMatching(/48 hours/) }, push: { recipients: 0 } });
+
+    // A live site with no email service: email is "off" in the preview and gets no delivery rows.
+    const prod = buildApp({ ...ctx.deps, config: { ...ctx.deps.config, environment: "production" } });
+    const offPreview = (await call("GET", `/admin/waitlist/campaigns/preview?template=launch_day&launchAt=${encodeURIComponent(launchAt)}`, admin, undefined, prod)).body.data;
+    expect(offPreview.email).toBeNull();
+    expect((await call("GET", "/waitlist/config", undefined, undefined, prod)).body.data.emailEnabled).toBe(false);
+    const prodDeps = { ...ctx.deps, config: { ...ctx.deps.config, environment: "production" as const } };
+    expect((await call("POST", "/admin/waitlist/campaigns", admin, { template: "launch_day", audience: "all", launchAt }, prod)).status).toBe(201);
+    ctx.email.sent.length = 0;
+    await dispatchNotifications(prodDeps, { emails: 50, pushes: 50 });
+    expect(ctx.email.sent).toHaveLength(0);
+    expect(await ctx.db.select().from(notificationDeliveries)).toHaveLength(0);
+    expect((await call("GET", "/admin/waitlist/activity", admin)).body.data[0]).toMatchObject({ action: "campaign.create", details: { template: "launch_day" } });
   });
 });

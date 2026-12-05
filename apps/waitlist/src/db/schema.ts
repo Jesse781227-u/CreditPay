@@ -183,3 +183,23 @@ export const notificationDeliveries = sqliteTable(
     index("notification_deliveries_pending_idx").on(table.status, table.channel, table.createdAt),
   ],
 );
+
+/** Who did what in /admin: exports, sends, cancels, phone releases, sign-in links. Never updated. */
+export const staffActivity = sqliteTable(
+  "staff_activity",
+  {
+    id: uuid(),
+    staffId: text("staff_id").references(() => staffUsers.id, { onDelete: "set null" }),
+    /** Kept as written, so the log still reads right if the staff account is later removed. */
+    staffEmail: text("staff_email").notNull(),
+    /** export | campaign.create | campaign.cancel | device.release | signin_link.create */
+    action: text("action").notNull(),
+    /** A member or campaign id, where there is one. */
+    target: text("target"),
+    /** JSON with the specifics: row count, reason, audience. */
+    details: text("details"),
+    ip: text("ip"),
+    createdAt: time("created_at").notNull().default(now),
+  },
+  (table) => [index("staff_activity_created_idx").on(table.createdAt)],
+);

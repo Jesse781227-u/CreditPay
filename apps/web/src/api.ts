@@ -170,7 +170,7 @@ export const CONSENT_VERSION = "waitlist-3";
 const me = () => memberToken.get();
 
 export const waitlist = {
-  config: () => call<{ vapidPublicKey: string | null }>("GET", "/waitlist/config"),
+  config: () => call<{ vapidPublicKey: string | null; emailEnabled: boolean }>("GET", "/waitlist/config"),
   leaderboard: () => call<LeaderboardData>("GET", "/waitlist/me/leaderboard", undefined, me()),
   addressSearch: (q: string, quick = false) =>
     call<AddressSuggestion[]>("GET", `/waitlist/address?q=${encodeURIComponent(q)}${quick ? "&quick=1" : ""}`),

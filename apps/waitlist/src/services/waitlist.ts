@@ -112,7 +112,7 @@ function smsLive(deps: Deps): boolean {
 }
 
 /** Whether emails really go out. Locally they are printed instead, which counts. */
-function emailLive(deps: Deps): boolean {
+export function emailLive(deps: Deps): boolean {
   return deps.config.environment === "local" || deps.email.name !== "mock";
 }
 

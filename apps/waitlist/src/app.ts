@@ -1,9 +1,10 @@
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { Hono, type Context, type MiddlewareHandler } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { zValidator as baseValidator } from "@hono/zod-validator";
 import { z, ZodError, type ZodSchema } from "zod";
 import {
+  CAMPAIGN_TEMPLATES,
   createCampaignSchema,
   DomainError,
   emailLinkSchema,
@@ -18,7 +19,9 @@ import {
   type Role,
 } from "@creditpay/shared";
 import type { AppEnv, Deps } from "./config";
-import { cancelCampaign, createCampaign, listCampaigns } from "./services/campaigns";
+import { cancelCampaign, createCampaign, listCampaigns, previewCampaign } from "./services/campaigns";
+import { listActivity, logActivity } from "./services/activity";
+import { waitlistMembers } from "./db/schema";
 import { verifyDevice } from "./lib/device";
 import { gazetteerSearch } from "./integrations/address/gazetteer";
 import { memberNotifications } from "./services/inbox";
@@ -37,6 +40,8 @@ import {
   requestSignInLink,
   updatePreferences,
   savePushSubscription,
+  emailLive,
+  signInLink,
   sendPhoneCode,
   signOut,
   unsubscribeEmail,
@@ -99,6 +104,12 @@ function errorHandler(error: Error, c: Context): Response {
   return c.json({ error: { code: "INTERNAL", message: "An unexpected error occurred", requestId } }, 500);
 }
 
+/** Member and campaign ids. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Why staff released a phone. Kept with the log entry. */
+const RELEASE_REASONS = ["lost_or_stolen", "new_phone", "reset_phone", "other"] as const;
+
 export function createApp(deps: Deps): Hono<AppEnv> {
   const app = new Hono<AppEnv>().basePath("/api/v1");
   app.onError(errorHandler);
@@ -110,6 +121,8 @@ export function createApp(deps: Deps): Hono<AppEnv> {
     await next();
     c.header("x-request-id", requestId);
     c.header("cache-control", c.res.headers.get("cache-control") ?? "no-store");
+    // Nothing under /api belongs in search results.
+    c.header("x-robots-tag", "noindex, nofollow");
   });
 
   app.get("/health", (c) => c.json({ data: { ok: true } }));
@@ -154,7 +167,9 @@ export function createApp(deps: Deps): Hono<AppEnv> {
 
   /* ---------------- Public ---------------- */
 
-  app.get("/waitlist/config", (c) => c.json({ data: { vapidPublicKey: deps.config.vapidPublicKey || null } }));
+  app.get("/waitlist/config", (c) =>
+    c.json({ data: { vapidPublicKey: deps.config.vapidPublicKey || null, emailEnabled: emailLive(deps) } }),
+  );
 
   // Address suggestions while typing. Nothing typed here is stored or logged.
   app.get("/waitlist/address", async (c) => {
@@ -276,30 +291,74 @@ export function createApp(deps: Deps): Hono<AppEnv> {
 
   app.get("/admin/waitlist/export.csv", staff("waitlist.read"), async (c) => {
     const date = new Date().toISOString().slice(0, 10);
+    const csv = await waitlistCsv(deps);
+    // Every export of personal data is on record: who, when, how many rows.
+    const rows = csv.split(/\r?\n/).filter(Boolean).length - 1;
+    await logActivity(deps, c.get("staff"), "export", { details: { rows: Math.max(0, rows) }, ip: requestMeta(c).ip });
     c.header("content-type", "text/csv; charset=utf-8");
     c.header("content-disposition", `attachment; filename="creditpay-waitlist-${date}.csv"`);
-    return c.body(`﻿${await waitlistCsv(deps)}`);
+    return c.body(`﻿${csv}`);
+  });
+
+  app.get("/admin/waitlist/activity", staff("waitlist.read"), async (c) => c.json({ data: await listActivity(deps) }));
+
+  app.get("/admin/waitlist/campaigns/preview", staff("waitlist.notify"), async (c) => {
+    const parsed = z
+      .object({ template: z.enum(CAMPAIGN_TEMPLATES), launchAt: z.coerce.date() })
+      .safeParse({ template: c.req.query("template"), launchAt: c.req.query("launchAt") });
+    if (!parsed.success) throw new DomainError("VALIDATION_FAILED", "Choose a message and a launch date");
+    return c.json({ data: await previewCampaign(deps, parsed.data.template, parsed.data.launchAt) });
   });
 
   app.get("/admin/waitlist/campaigns", staff("waitlist.read"), async (c) => c.json({ data: await listCampaigns(deps) }));
 
   app.post("/admin/waitlist/campaigns", staff("waitlist.notify"), valid(createCampaignSchema), async (c) => {
-    return c.json({ data: await createCampaign(deps, c.req.valid("json"), c.get("staff").id) }, 201);
+    const input = c.req.valid("json");
+    const created = await createCampaign(deps, input, c.get("staff").id);
+    await logActivity(deps, c.get("staff"), "campaign.create", {
+      target: created?.id,
+      details: { template: input.template, audience: input.audience, sendAt: created?.sendAt.toISOString(), launchAt: input.launchAt.toISOString() },
+      ip: requestMeta(c).ip,
+    });
+    return c.json({ data: created }, 201);
   });
 
   app.get("/admin/waitlist/members", staff("waitlist.read"), async (c) => {
     return c.json({ data: await findMembers(deps, c.req.query("q") ?? "") });
   });
 
-  app.post("/admin/waitlist/members/:id/release-device", staff("waitlist.devices"), async (c) => {
-    await releaseDevice(deps, c.req.param("id"));
-    return c.json({ data: { ok: true } });
+  app.post(
+    "/admin/waitlist/members/:id/release-device",
+    staff("waitlist.devices"),
+    valid(z.object({ reason: z.enum(RELEASE_REASONS), note: z.string().trim().max(300).default("") })),
+    async (c) => {
+      const { reason, note } = c.req.valid("json");
+      await releaseDevice(deps, c.req.param("id"));
+      await logActivity(deps, c.get("staff"), "device.release", { target: c.req.param("id"), details: { reason, note }, ip: requestMeta(c).ip });
+      return c.json({ data: { ok: true } });
+    },
+  );
+
+  // A one-time sign-in link support sends the member (on WhatsApp, to the number on the account) after a
+  // phone is released, since there's no email to carry it. It opens the account on the next free phone.
+  app.post("/admin/waitlist/members/:id/sign-in-link", staff("waitlist.devices"), async (c) => {
+    const id = c.req.param("id");
+    const [found] = UUID_PATTERN.test(id)
+      ? await deps.db.select().from(waitlistMembers).where(eq(waitlistMembers.id, id)).limit(1)
+      : [];
+    if (!found) throw new DomainError("NOT_FOUND", "Member not found");
+    if (found.deviceKey) throw new DomainError("INVALID_TRANSITION", "Release their old phone first");
+    const link = await signInLink(deps, found);
+    await logActivity(deps, c.get("staff"), "signin_link.create", { target: id, ip: requestMeta(c).ip });
+    return c.json({ data: { link, phone: found.phone, firstName: found.fullName.split(" ")[0] } });
   });
 
   app.post("/admin/waitlist/campaigns/:id/cancel", staff("waitlist.notify"), async (c) => {
     const id = c.req.param("id");
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new DomainError("NOT_FOUND", "Campaign not found");
-    return c.json({ data: await cancelCampaign(deps, id) });
+    const cancelled = await cancelCampaign(deps, id);
+    await logActivity(deps, c.get("staff"), "campaign.cancel", { target: id, ip: requestMeta(c).ip });
+    return c.json({ data: cancelled });
   });
 
   return app;
