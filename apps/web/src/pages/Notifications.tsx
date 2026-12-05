@@ -98,9 +98,7 @@ function ago(iso: string): string {
 
 const ICONS: Record<InboxItem["kind"], "bell" | "check" | "user" | "trophy" | "mail"> = {
   welcome: "user",
-  confirmed: "mail",
-  friend_joined: "user",
-  friend_confirmed: "trophy",
+  friend_joined: "trophy",
   announcement: "bell",
 };
 

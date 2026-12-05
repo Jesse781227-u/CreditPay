@@ -35,7 +35,6 @@ import {
   referrerName,
   removePushSubscription,
   requestSignInLink,
-  resendVerificationEmail,
   updatePreferences,
   savePushSubscription,
   sendPhoneCode,
@@ -228,8 +227,6 @@ export function createApp(deps: Deps): Hono<AppEnv> {
   app.post("/waitlist/me/preferences", valid(preferencesSchema), async (c) =>
     c.json({ data: await updatePreferences(deps, await member(c), c.req.valid("json")) }),
   );
-
-  app.post("/waitlist/me/email/resend", async (c) => c.json({ data: await resendVerificationEmail(deps, await member(c)) }));
 
   app.post("/waitlist/me/phone/send", async (c) => c.json({ data: await sendPhoneCode(deps, await member(c)) }));
 

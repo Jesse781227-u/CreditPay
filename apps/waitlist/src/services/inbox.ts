@@ -9,7 +9,7 @@ import { toRecipient, userId, type Member } from "./waitlist";
 /** One entry in the member's in-app notifications. Built from what already happened; nothing extra is stored. */
 export interface InboxItem {
   id: string;
-  kind: "welcome" | "confirmed" | "friend_joined" | "friend_confirmed" | "announcement";
+  kind: "welcome" | "friend_joined" | "announcement";
   title: string;
   body: string;
   at: string;
@@ -27,19 +27,9 @@ export async function memberNotifications(deps: Deps, member: Member): Promise<I
       at: member.createdAt.toISOString(),
     },
   ];
-  if (member.emailVerifiedAt) {
-    items.push({
-      id: `confirmed-${member.id}`,
-      kind: "confirmed",
-      title: "Email confirmed",
-      body: "Your spot is saved. We'll tell you here the moment CreditPay launches.",
-      at: member.emailVerifiedAt.toISOString(),
-    });
-  }
-
   // Friends who used this member's invite. Names stay private: the referrer only learns that someone joined.
   const friends = await deps.db
-    .select({ id: waitlistMembers.id, createdAt: waitlistMembers.createdAt, emailVerifiedAt: waitlistMembers.emailVerifiedAt })
+    .select({ id: waitlistMembers.id, createdAt: waitlistMembers.createdAt })
     .from(waitlistMembers)
     .where(eq(waitlistMembers.referredById, member.id))
     .orderBy(desc(waitlistMembers.createdAt))
@@ -48,19 +38,10 @@ export async function memberNotifications(deps: Deps, member: Member): Promise<I
     items.push({
       id: `friend-joined-${friend.id}`,
       kind: "friend_joined",
-      title: "A friend joined with your invite",
-      body: "When they confirm their email, you move up the line.",
+      title: `You moved up ${PLACES_PER_INVITE} places`,
+      body: "A friend joined with your invite.",
       at: friend.createdAt.toISOString(),
     });
-    if (friend.emailVerifiedAt) {
-      items.push({
-        id: `friend-confirmed-${friend.id}`,
-        kind: "friend_confirmed",
-        title: `You moved up ${PLACES_PER_INVITE} places`,
-        body: "A friend you invited confirmed their email.",
-        at: friend.emailVerifiedAt.toISOString(),
-      });
-    }
   }
 
   // Announcements staff sent from /admin that included this member.
@@ -108,13 +89,13 @@ export async function pushToMember(deps: Deps, memberId: string, notice: PushNot
   }
 }
 
-/** Tells the inviter, on their phone, that a friend's confirmation moved them up. */
-export async function notifyReferrerOfConfirmation(deps: Deps, friend: Member): Promise<void> {
+/** Tells the inviter, on their phone, that a friend joined and moved them up. */
+export async function notifyReferrerOfJoin(deps: Deps, friend: Member): Promise<void> {
   if (!friend.referredById) return;
   await pushToMember(deps, friend.referredById, {
     title: `You moved up ${PLACES_PER_INVITE} places`,
-    body: "A friend you invited just confirmed their email.",
+    body: "A friend just joined with your invite.",
     url: "/app?inbox=1",
-    tag: "friend-confirmed",
+    tag: "friend-joined",
   });
 }

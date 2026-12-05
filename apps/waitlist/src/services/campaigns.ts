@@ -14,7 +14,7 @@ const MAX_DELIVERY_ATTEMPTS = 4;
 
 export async function createCampaign(
   deps: Deps,
-  input: { template: CampaignTemplate; audience: "all" | "unverified"; launchAt: Date; sendAt?: Date },
+  input: { template: CampaignTemplate; audience: "all"; launchAt: Date; sendAt?: Date },
   staffId: string,
 ) {
   const at = now(deps);
@@ -76,7 +76,8 @@ async function startDueCampaigns(deps: Deps): Promise<void> {
     .where(and(eq(notificationCampaigns.status, "SCHEDULED"), lt(notificationCampaigns.sendAt, new Date(at.getTime() + 1000))));
   const d1 = deps.db.$client;
   for (const campaign of due) {
-    const audience = campaign.audience === "unverified" ? "and m.email_verified_at is null" : "";
+    // Everyone on the list. ("unverified" was an audience while emails needed confirming.)
+    const audience = "";
     const stamp = at.getTime();
     // One batch is one D1 transaction: the rows and the status change land together.
     await d1.batch([

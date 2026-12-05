@@ -4,9 +4,6 @@ import { userId } from "./waitlist";
 
 /* Location report for staff: where members live, and who brings others. */
 
-/** "Verified" means the email is confirmed. Phone checks are off for the MVP. */
-const VERIFIED = sql.raw(`count(email_verified_at)`);
-
 type Row = Record<string, unknown>;
 const num = (value: unknown) => Number(value ?? 0);
 
@@ -15,22 +12,19 @@ export async function waitlistSummary(deps: Deps) {
   const [[totals], [push], byState, byCity, byArea, byDay, topReferrers, bySalary] = await Promise.all([
     db.all<Row>(sql`
       select count(*) as members,
-             count(email_verified_at) as emailVerified,
-             count(phone_verified_at) as phoneVerified,
-             ${VERIFIED} as verified,
              count(referred_by_id) as referred,
              count(email_opt_out_at) as emailOptOuts,
              count(*) filter (where geo_country is not null and geo_country <> 'NG') as outsideNigeria
       from waitlist_members`),
     db.all<Row>(sql`select count(distinct member_id) as members from push_subscriptions where disabled_at is null`),
     db.all<Row>(sql`
-      select state, count(*) as members, ${VERIFIED} as verified
+      select state, count(*) as members
       from waitlist_members group by state order by members desc, state`),
     db.all<Row>(sql`
-      select state, city, count(*) as members, ${VERIFIED} as verified
+      select state, city, count(*) as members
       from waitlist_members group by state, city order by members desc, city limit 50`),
     db.all<Row>(sql`
-      select state, city, area, count(*) as members, ${VERIFIED} as verified
+      select state, city, area, count(*) as members
       from waitlist_members group by state, city, area order by members desc, area limit 100`),
     // Lagos is UTC+1 all year.
     db.all<Row>(sql`
@@ -38,36 +32,31 @@ export async function waitlistSummary(deps: Deps) {
       from waitlist_members group by day order by day`),
     db.all<Row>(sql`
       select r.full_name as name, r.referral_code as code, r.member_no as member_no, r.public_id as public_id, r.state as state, r.city as city,
-             count(m.email_verified_at) as joined, count(m.id) - count(m.email_verified_at) as pending,
-             max(m.email_verified_at) as reached
+             count(m.id) as joined, max(m.created_at) as reached
       from waitlist_members m join waitlist_members r on r.id = m.referred_by_id
       group by r.id order by joined desc, reached asc, r.member_no limit 50`),
     db.all<Row>(sql`
-      select salary_range as salary, count(*) as members, ${VERIFIED} as verified
+      select salary_range as salary, count(*) as members
       from waitlist_members group by salary_range`),
   ]);
 
   return {
     totals: {
       members: num(totals?.members),
-      emailVerified: num(totals?.emailVerified),
-      phoneVerified: num(totals?.phoneVerified),
-      verified: num(totals?.verified),
       referred: num(totals?.referred),
       emailOptOuts: num(totals?.emailOptOuts),
       outsideNigeria: num(totals?.outsideNigeria),
       pushSubscribers: num(push?.members),
     },
-    byState: byState.map((row) => ({ state: String(row.state), members: num(row.members), verified: num(row.verified) })),
-    byCity: byCity.map((row) => ({ state: String(row.state), city: String(row.city), members: num(row.members), verified: num(row.verified) })),
+    byState: byState.map((row) => ({ state: String(row.state), members: num(row.members) })),
+    byCity: byCity.map((row) => ({ state: String(row.state), city: String(row.city), members: num(row.members) })),
     byArea: byArea.map((row) => ({
       state: String(row.state),
       city: String(row.city),
       area: String(row.area),
       members: num(row.members),
-      verified: num(row.verified),
     })),
-    bySalary: bySalary.map((row) => ({ salary: String(row.salary), members: num(row.members), verified: num(row.verified) })),
+    bySalary: bySalary.map((row) => ({ salary: String(row.salary), members: num(row.members) })),
     byDay: byDay.map((row) => ({ day: String(row.day), members: num(row.members) })),
     topReferrers: topReferrers.map((row) => ({
       name: String(row.name),
@@ -76,7 +65,6 @@ export async function waitlistSummary(deps: Deps) {
       state: String(row.state),
       city: String(row.city),
       joined: num(row.joined),
-      pending: num(row.pending),
     })),
   };
 }

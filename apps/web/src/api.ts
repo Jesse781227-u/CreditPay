@@ -90,7 +90,7 @@ export async function call<T>(method: string, path: string, body?: unknown, toke
 /** One entry in the in-app notifications list. */
 export interface InboxItem {
   id: string;
-  kind: "welcome" | "confirmed" | "friend_joined" | "friend_confirmed" | "announcement";
+  kind: "welcome" | "friend_joined" | "announcement";
   title: string;
   body: string;
   /** ISO time */
@@ -114,7 +114,8 @@ export interface Member {
   phoneVerified: boolean;
   referralCode: string;
   referralLink: string;
-  referrals: { joined: number; verified: number };
+  /** Friends who joined with this member's code. */
+  referrals: { joined: number };
   pushDevices: number;
   marketingOptIn: boolean;
   phoneVerificationAvailable: boolean;
@@ -146,7 +147,7 @@ export interface LeaderboardEntry {
   userId: string;
   /** Masked, e.g. ox****gy@gmail.com. */
   email: string;
-  /** Friends who joined with this member's code and confirmed their email. */
+  /** Friends who joined with this member's code. */
   invites: number;
   you: boolean;
 }
@@ -155,8 +156,6 @@ export interface LeaderboardData {
   you: Omit<LeaderboardEntry, "rank"> & { rank: number | null };
   /** This member's place in line. */
   position: number;
-  /** This member's friends who joined but haven't confirmed their email yet. */
-  pending: number;
   /** Everyone on the waitlist. */
   members: number;
 }
@@ -187,7 +186,7 @@ export const waitlist = {
     referral.clear();
     return result;
   },
-  /** Confirms the email. Signs in only on the phone the account is registered to. */
+  /** Opens an emailed sign-in link. Signs in only on the phone the account is registered to. */
   async redeem(token: string) {
     const result = await call<RedeemResult>("POST", "/waitlist/link", { token });
     if (result.signedIn) memberToken.set(result.token);
@@ -196,7 +195,6 @@ export const waitlist = {
   signIn: (email: string) => call<{ ok: true }>("POST", "/waitlist/signin", { email }),
   me: () => call<Member>("GET", "/waitlist/me", undefined, me()),
   setPreferences: (input: { marketingOptIn: boolean }) => call<Member>("POST", "/waitlist/me/preferences", input, me()),
-  resendEmail: () => call<{ sent: boolean }>("POST", "/waitlist/me/email/resend", undefined, me()),
   sendCode: () => call<Member>("POST", "/waitlist/me/phone/send", undefined, me()),
   verifyCode: (code: string) => call<Member>("POST", "/waitlist/me/phone/verify", { code }, me()),
   savePush: (subscription: PushSubscriptionJSON) => call<Member>("POST", "/waitlist/me/push", subscription, me()),

@@ -13,7 +13,7 @@ import { chunks } from "../db/client";
 import { pushSubscriptions, waitlistMembers, waitlistSessions } from "../db/schema";
 import { hmacSha256Hex, randomBytes, sha256Hex, timingSafeEqual } from "../lib/crypto";
 import { deviceLabel } from "../lib/device";
-import { notifyReferrerOfConfirmation } from "./inbox";
+import { notifyReferrerOfJoin } from "./inbox";
 import { signInEmail, welcomeEmail, type Recipient } from "./messages";
 
 export type Member = typeof waitlistMembers.$inferSelect;
@@ -51,14 +51,14 @@ function newPublicId(): string {
 }
 
 /**
- * Place in line. Everyone starts at the place they joined; each friend who joins with their code and
- * confirms their email moves them PLACES_PER_INVITE places forward. Ties go to whoever joined first.
+ * Place in line. Everyone starts at the place they joined; each friend who joins with their code
+ * moves them PLACES_PER_INVITE places forward. Ties go to whoever joined first.
  */
 export async function linePosition(deps: Deps, memberId: string): Promise<{ position: number; members: number }> {
   const [row] = await deps.db.all<{ position: number; members: number }>(sql`
     with invites as (
       select referred_by_id as id, count(*) as n from waitlist_members
-      where referred_by_id is not null and email_verified_at is not null group by referred_by_id
+      where referred_by_id is not null group by referred_by_id
     ),
     line as (
       select m.id, row_number() over (order by m.member_no - coalesce(i.n, 0) * ${PLACES_PER_INVITE}, m.member_no) as position
@@ -85,7 +85,8 @@ export interface MemberView {
   phoneVerified: boolean;
   referralCode: string;
   referralLink: string;
-  referrals: { joined: number; verified: number };
+  /** Friends who joined with this member's code. Each one moved them up the line. */
+  referrals: { joined: number };
   pushDevices: number;
   marketingOptIn: boolean;
   /** Phone codes cannot be sent until a live SMS provider is configured. */
@@ -110,9 +111,14 @@ function smsLive(deps: Deps): boolean {
   return deps.config.environment === "local" || deps.sms.name !== "mock";
 }
 
-/** A pretend email must never stand in for a real one once the site is public. */
+/** Whether emails really go out. Locally they are printed instead, which counts. */
+function emailLive(deps: Deps): boolean {
+  return deps.config.environment === "local" || deps.email.name !== "mock";
+}
+
+/** Sign-in links only work by email, so without a real provider they can't be offered. */
 function assertLiveEmail(deps: Deps): void {
-  if (deps.config.environment !== "local" && deps.email.name === "mock") {
+  if (!emailLive(deps)) {
     throw new DomainError("INTERNAL", "The waitlist is not open yet");
   }
 }
@@ -204,11 +210,7 @@ export async function signOut(deps: Deps, token: string): Promise<void> {
 export async function memberView(deps: Deps, member: Member): Promise<MemberView> {
   const [[referrals], [devices], line] = await Promise.all([
     deps.db
-      .select({
-        joined: count(),
-        // Invites count once the friend confirms their email.
-        verified: sql<number>`count(${waitlistMembers.emailVerifiedAt})`,
-      })
+      .select({ joined: count() })
       .from(waitlistMembers)
       .where(eq(waitlistMembers.referredById, member.id)),
     deps.db
@@ -233,7 +235,7 @@ export async function memberView(deps: Deps, member: Member): Promise<MemberView
     phoneVerified: Boolean(member.phoneVerifiedAt),
     referralCode: member.referralCode,
     referralLink: referralLink(deps, member.referralCode),
-    referrals: { joined: Number(referrals?.joined ?? 0), verified: Number(referrals?.verified ?? 0) },
+    referrals: { joined: Number(referrals?.joined ?? 0) },
     pushDevices: Number(devices?.n ?? 0),
     marketingOptIn: member.marketingOptIn,
     phoneVerificationAvailable: smsLive(deps),
@@ -301,7 +303,6 @@ export async function joinWaitlist(
   input: JoinWaitlistInput,
   meta: RequestMeta,
 ): Promise<{ token: string; member: MemberView; welcomeEmailSent: boolean }> {
-  assertLiveEmail(deps);
   const at = now(deps);
   if (!meta.deviceKey) throw new DomainError("UNAUTHENTICATED", NO_DEVICE_MESSAGE, { reason: "no_device" });
 
@@ -395,7 +396,9 @@ export async function joinWaitlist(
   if (!member) throw new DomainError("INTERNAL", "Could not join the list. Please try again.");
 
   const token = await issueSession(deps, member.id);
-  const welcomeEmailSent = await sendLinkEmail(deps, member, "welcome").catch(() => false);
+  // No email check: the phone is the account. The welcome email carries the User ID and invite link.
+  const welcomeEmailSent = emailLive(deps) ? await sendLinkEmail(deps, member, "welcome").catch(() => false) : false;
+  if (member.referredById) await notifyReferrerOfJoin(deps, member);
   return { token, member: await memberView(deps, member), welcomeEmailSent };
 }
 
@@ -426,8 +429,6 @@ export async function redeemLink(deps: Deps, token: string, deviceKey: string | 
       .set({ emailVerifiedAt: now(deps) })
       .where(eq(waitlistMembers.id, member.id))
       .returning();
-    // Their inviter just moved up the line: tell them on their phone.
-    await notifyReferrerOfConfirmation(deps, current);
   }
 
   if (!deviceKey) return { signedIn: false, emailVerified: true, reason: "other_device" };
@@ -505,12 +506,6 @@ export async function requestSignInLink(deps: Deps, email: string): Promise<void
   if (member) await sendLinkEmail(deps, member, "signin").catch(() => false);
 }
 
-export async function resendVerificationEmail(deps: Deps, member: Member): Promise<{ sent: boolean }> {
-  if (member.emailVerifiedAt) return { sent: false };
-  const sent = await sendLinkEmail(deps, member, "welcome");
-  if (!sent) throw new DomainError("RATE_LIMITED", "We just sent one. Please check your inbox and spam folder.");
-  return { sent };
-}
 
 /* ------------------------------------------------------------------ *
  * Phone verification
@@ -648,23 +643,21 @@ export interface LeaderboardEntry {
   userId: string;
   /** ox****gy@gmail.com: enough for owners to recognise themselves. */
   email: string;
-  /** Friends who joined with this member's code and confirmed their email. */
+  /** Friends who joined with this member's code. */
   invites: number;
   you: boolean;
 }
 
 /**
- * Members ranked by confirmed invitations: friends who joined with their code and confirmed their
- * email. Ties go to whoever got there first. Returns the top entries, the member's own place, their
- * friends still to confirm, and how many people are on the list.
+ * Members ranked by invitations: friends who joined with their code. Ties go to whoever got there
+ * first. Returns the top entries, the member's own place and how many people are on the list.
  */
 export async function leaderboard(deps: Deps, member: Member, limit = 20) {
   type Row = { id: string; member_no: number | null; public_id: string | null; email: string; invites: number; place: number };
   const ranked = sql`
     with counts as (
-      select r.id, r.member_no, r.public_id, r.email, count(m.id) as invites, max(m.email_verified_at) as reached
+      select r.id, r.member_no, r.public_id, r.email, count(m.id) as invites, max(m.created_at) as reached
       from waitlist_members m join waitlist_members r on r.id = m.referred_by_id
-      where m.email_verified_at is not null
       group by r.id
     )
     select id, member_no, public_id, email, invites, rank() over (order by invites desc, reached asc) as place
@@ -672,9 +665,7 @@ export async function leaderboard(deps: Deps, member: Member, limit = 20) {
   const [top, [mine], [totals], line] = await Promise.all([
     deps.db.all<Row>(sql`${ranked} order by place, member_no limit ${limit}`),
     deps.db.all<Row>(sql`select * from (${ranked}) where id = ${member.id}`),
-    deps.db.all<{ members: number; pending: number }>(sql`
-      select (select count(*) from waitlist_members) as members,
-             (select count(*) from waitlist_members where referred_by_id = ${member.id} and email_verified_at is null) as pending`),
+    deps.db.all<{ members: number }>(sql`select count(*) as members from waitlist_members`),
     linePosition(deps, member.id),
   ]);
   const entry = (row: Row): LeaderboardEntry => ({
@@ -690,7 +681,6 @@ export async function leaderboard(deps: Deps, member: Member, limit = 20) {
       ? entry(mine)
       : { rank: null, userId: userId(member.publicId), email: protectEmail(member.email), invites: 0, you: true },
     position: line.position,
-    pending: Number(totals?.pending ?? 0),
     members: Number(totals?.members ?? 0),
   };
 }

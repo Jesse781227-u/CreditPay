@@ -110,7 +110,7 @@ const PREVIEW_ROWS = [
 
 const INVITE_STEPS = [
   { title: "Share your code", body: "You get it the moment you join." },
-  { title: "Friends join and confirm", body: "They sign up with your code, then confirm their email." },
+  { title: "Friends join", body: "They sign up with your link or code." },
   { title: "Move up the line", body: `${REWARD.short} ${REWARD.why}` },
 ] as const;
 

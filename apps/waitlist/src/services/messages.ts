@@ -73,27 +73,27 @@ export function welcomeEmail(
   const name = escape(to.firstName);
   return {
     to: to.email,
-    subject: `Confirm your email, ${to.firstName} (User ID ${account.userId})`,
+    subject: `You're on the CreditPay waitlist, ${to.firstName} (User ID ${account.userId})`,
     html: layout(publicUrl, {
-      preheader: "One tap to confirm. Your referral code is inside.",
+      preheader: "Your User ID and referral code are inside.",
       paragraphs: [
         `Hi ${name},`,
-        "Thanks for joining the CreditPay waitlist. Tap below to confirm this is your email. If a friend invited you, confirming is what makes your sign-up count for them.",
+        "Thanks for joining the CreditPay waitlist. Keep this email: it has your account details.",
         `User ID: <strong>${escape(account.userId)}</strong><br>Referral code: <strong>${escape(account.referralCode)}</strong>`,
-        `Invite friends with your link, <a href="${escape(to.referralLink)}">${escape(to.referralLink)}</a>, or your code. Each friend who joins with your code and confirms their email moves you ${PLACES_PER_INVITE} places up the line. We open CreditPay to the front of the line first.`,
+        `Invite friends with your link, <a href="${escape(to.referralLink)}">${escape(to.referralLink)}</a>, or your code. Each friend who joins with your code moves you ${PLACES_PER_INVITE} places up the line. We open CreditPay to the front of the line first.`,
       ],
-      button: { label: "Confirm my email", url: link },
+      button: { label: "Open my page", url: link },
       after: ["Open the button on the phone you joined with. It works for 7 days. If you didn't sign up, you can ignore this email."],
       footer: FOOTER,
     }),
     text: textBody([
       `Hi ${to.firstName},`,
-      "Thanks for joining the CreditPay waitlist. Open this link on the phone you joined with to confirm your email:",
-      link,
+      "Thanks for joining the CreditPay waitlist. Keep this email: it has your account details.",
       `User ID: ${account.userId}
 Referral code: ${account.referralCode}
 Referral link: ${to.referralLink}`,
-      `Each friend who joins with your code and confirms their email moves you ${PLACES_PER_INVITE} places up the line. We open CreditPay to the front of the line first.`,
+      `Each friend who joins with your code moves you ${PLACES_PER_INVITE} places up the line. We open CreditPay to the front of the line first.`,
+      `Open your page, on the phone you joined with: ${link}`,
       "The link works for 7 days. If you didn't sign up, you can ignore this email.",
     ]),
   };
@@ -153,41 +153,16 @@ export function campaignEmail(
     };
   }
 
-  if (!to.emailVerified) {
-    return {
-      to: to.email,
-      subject: "48 hours to CreditPay launch: confirm your email",
-      unsubscribeUrl,
-      html: layout(publicUrl, {
-        preheader: `Confirm your email before ${date}.`,
-        paragraphs: [
-          `Hi ${name},`,
-          `CreditPay launches on <strong>${date}</strong>. Confirm your email now so your spot is ready, and so you count for the friend who invited you. It takes one tap.`,
-        ],
-        button: { label: "Confirm my email", url: link },
-        after: ["Open the button on the phone you joined with. It works for 7 days."],
-        footer: FOOTER,
-        unsubscribeUrl,
-      }),
-      text: textBody([
-        `Hi ${to.firstName},`,
-        `CreditPay launches on ${date}. Confirm your email now, on the phone you joined with:`,
-        link,
-        `Unsubscribe: ${unsubscribeUrl}`,
-      ]),
-    };
-  }
-
   return {
     to: to.email,
     subject: "48 hours to CreditPay launch",
     unsubscribeUrl,
     html: layout(publicUrl, {
-      preheader: `We launch on ${date}. You're confirmed.`,
+      preheader: `We launch on ${date}. Your spot is saved.`,
       paragraphs: [
         `Hi ${name},`,
-        `CreditPay launches on <strong>${date}</strong>. Your email is confirmed, so your spot is ready.`,
-        `Each friend who joins with your code and confirms their email moves you ${PLACES_PER_INVITE} places up the line. We open CreditPay to the front of the line first. Share your link: <a href="${to.referralLink}" style="color:${BRAND}">${escape(to.referralLink)}</a>`,
+        `CreditPay launches on <strong>${date}</strong>. Your spot is saved.`,
+        `Each friend who joins with your code before then moves you ${PLACES_PER_INVITE} places up the line. We open CreditPay to the front of the line first. Share your link: <a href="${to.referralLink}" style="color:${BRAND}">${escape(to.referralLink)}</a>`,
       ],
       button: { label: "See the leaderboard", url: link },
       after: ["Open the button on the phone you joined with. It works for 7 days."],
@@ -196,30 +171,22 @@ export function campaignEmail(
     }),
     text: textBody([
       `Hi ${to.firstName},`,
-      `CreditPay launches on ${date}. Your email is confirmed, so your spot is ready.`,
-      `Each friend who joins with your code and confirms their email moves you ${PLACES_PER_INVITE} places up the line. We open CreditPay to the front of the line first. Share your link: ${to.referralLink}`,
+      `CreditPay launches on ${date}. Your spot is saved.`,
+      `Each friend who joins with your code before then moves you ${PLACES_PER_INVITE} places up the line. We open CreditPay to the front of the line first. Share your link: ${to.referralLink}`,
       `See the leaderboard, on the phone you joined with: ${link}`,
       `Unsubscribe: ${unsubscribeUrl}`,
     ]),
   };
 }
 
-export function campaignPush(template: CampaignTemplate, launchAt: Date, to: Omit<Recipient, "email">): PushNotice {
+export function campaignPush(template: CampaignTemplate, launchAt: Date, _to: Omit<Recipient, "email">): PushNotice {
   if (template === "launch_day") {
     return { title: "CreditPay is live", body: "Thanks for waiting. Tap to get started.", url: "/app", tag: "launch" };
   }
   const date = formatLaunchDate(launchAt);
-  if (!to.emailVerified) {
-    return {
-      title: "CreditPay launches in 48 hours",
-      body: `Confirm your email before ${date} so your spot is ready.`,
-      url: "/app",
-      tag: "verify-reminder",
-    };
-  }
   return {
     title: "CreditPay launches in 48 hours",
-    body: `We launch on ${date}. Each friend who confirms before then moves you ${PLACES_PER_INVITE} places up the line.`,
+    body: `We launch on ${date}. Each friend who joins before then moves you ${PLACES_PER_INVITE} places up the line.`,
     url: "/app",
     tag: "verify-reminder",
   };

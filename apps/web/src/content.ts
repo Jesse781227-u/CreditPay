@@ -33,7 +33,7 @@ export const LAUNCH = {
  */
 export const REWARD = {
   placesPerInvite: PLACES_PER_INVITE,
-  short: `Each confirmed friend moves you ${PLACES_PER_INVITE} places up the line.`,
+  short: `Each friend who joins with your code moves you ${PLACES_PER_INVITE} places up the line.`,
   why: "We open CreditPay to the front of the line first.",
 };
 

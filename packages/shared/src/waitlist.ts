@@ -212,7 +212,7 @@ export type CampaignTemplate = (typeof CAMPAIGN_TEMPLATES)[number];
 
 export const createCampaignSchema = z.object({
   template: z.enum(CAMPAIGN_TEMPLATES),
-  audience: z.enum(["all", "unverified"]),
+  audience: z.literal("all").default("all"),
   launchAt: z.coerce.date(),
   /** When to start sending. Defaults to now. */
   sendAt: z.coerce.date().optional(),

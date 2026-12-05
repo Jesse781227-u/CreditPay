@@ -60,21 +60,14 @@ function Hero({ member, bell }: { member: Member; bell: React.ReactNode }) {
 }
 
 function StatsCard({ member, board }: { member: Member; board: LeaderboardData | null }) {
-  const pending = Math.max(0, member.referrals.joined - member.referrals.verified);
   return (
     <section className="m-card m-stats" aria-label="Your invites">
-      <div className="m-minis is-three">
+      <div className="m-minis">
         <div>
           <strong>
-            <CountUp value={member.referrals.verified} />
+            <CountUp value={member.referrals.joined} />
           </strong>
-          <span>Confirmed</span>
-        </div>
-        <div>
-          <strong>
-            <CountUp value={pending} />
-          </strong>
-          <span>Waiting</span>
+          <span>{member.referrals.joined === 1 ? "Friend joined" : "Friends joined"}</span>
         </div>
         <div>
           <strong>{board?.you.rank ? <CountUp value={board.you.rank} prefix="#" /> : <small>Not yet</small>}</strong>
@@ -84,61 +77,6 @@ function StatsCard({ member, board }: { member: Member; board: LeaderboardData |
       <a className="m-board-link press" href="/app/leaderboard" onClick={onLink}>
         <Icon name="trophy" size={18} /> See the leaderboard <Icon name="chevron" size={18} />
       </a>
-    </section>
-  );
-}
-
-function ConfirmEmail({ member }: { member: Member }) {
-  const [state, setState] = useState<"idle" | "sending" | "sent">("idle");
-  const [wait, setWait] = useState(0);
-  const [error, setError] = useState("");
-  useEffect(() => {
-    if (wait <= 0) return;
-    const timer = setTimeout(() => setWait(wait - 1), 1000);
-    return () => clearTimeout(timer);
-  }, [wait]);
-
-  return (
-    <section className="m-card m-confirm pop-in">
-      <span className="m-confirm-icon" aria-hidden="true">
-        <Icon name="mail" size={24} />
-      </span>
-      <div>
-        <h2>Confirm your email</h2>
-        <p>
-          Tap the link we sent to <strong>{member.maskedEmail}</strong>. It works on any device. Until you confirm, you don't
-          count for the friend who invited you.
-        </p>
-        <div className="m-confirm-actions">
-          {/@gmail\.com$/i.test(member.maskedEmail) && (
-            <a className="btn btn-small" href="https://mail.google.com/mail/u/0/#search/from%3Acreditpay" target="_blank" rel="noreferrer">
-              Open Gmail
-            </a>
-          )}
-        <button
-          className="m-link press"
-          type="button"
-          disabled={state === "sending" || wait > 0}
-          onClick={async () => {
-            setState("sending");
-            setError("");
-            try {
-              await waitlist.resendEmail();
-              setState("sent");
-              setWait(60);
-            } catch (caught) {
-              const apiError = caught as ApiError;
-              setState("idle");
-              if (apiError.resendInSeconds > 0) setWait(apiError.resendInSeconds);
-              else setError(apiError.message);
-            }
-          }}
-        >
-          {state === "sending" ? "Sending…" : wait > 0 ? `Sent. Resend in ${wait}s` : "Resend the email"}
-        </button>
-        </div>
-        {error && <p className="field-error">{error}</p>}
-      </div>
     </section>
   );
 }
@@ -270,8 +208,8 @@ function AlertsStep({ member, onChange }: { member: Member; onChange: (member: M
   );
 }
 
-/** "You're on the list" or "Email confirmed": a banner and a burst, once. */
-function Celebrate({ kind, member }: { kind: "welcome" | "confirmed"; member: Member }) {
+/** "You're on the list" or "Welcome back": a banner and a burst, once. */
+function Celebrate({ kind, member }: { kind: "welcome" | "back"; member: Member }) {
   const anchor = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const timer = setTimeout(() => anchor.current && burst(anchor.current, { pieces: 28, spread: 140 }), 250);
@@ -285,11 +223,11 @@ function Celebrate({ kind, member }: { kind: "welcome" | "confirmed"; member: Me
         </svg>
       </span>
       <div>
-        <strong>{kind === "welcome" ? `You're on the list, ${member.firstName}!` : "Email confirmed"}</strong>
+        <strong>{kind === "welcome" ? `You're on the list, ${member.firstName}!` : `Welcome back, ${member.firstName}`}</strong>
         <span>
           {kind === "welcome"
-            ? `Your User ID is ${member.userId}. Check ${member.maskedEmail} to confirm your email.`
-            : `You're all set. ${REWARD.short}`}
+            ? `Your User ID is ${member.userId}. ${REWARD.short}`
+            : `You're #${member.position} in line. ${REWARD.short}`}
         </span>
       </div>
     </div>
@@ -301,11 +239,10 @@ export default function Me() {
   const [board, setBoard] = useState<LeaderboardData | null>(null);
   const [error, setError] = useState("");
   // Opened somewhere that isn't the account's phone (an emailed link on a laptop, a copied session).
-  const [elsewhere, setElsewhere] = useState<"" | "confirmed" | "other_device" | "device_taken">("");
-  const [celebrate, setCelebrate] = useState<"" | "welcome" | "confirmed">(() => {
-    const params = new URLSearchParams(location.search);
-    return params.has("welcome") ? "welcome" : params.has("confirmed") ? "confirmed" : "";
-  });
+  const [elsewhere, setElsewhere] = useState<"" | "opened_elsewhere" | "other_device" | "device_taken">("");
+  const [celebrate, setCelebrate] = useState<"" | "welcome" | "back">(() =>
+    new URLSearchParams(location.search).has("welcome") ? "welcome" : "",
+  );
 
   const [asking, setAsking] = useState(false);
   const [inboxOpen, setInboxOpen] = useState(() => new URLSearchParams(location.search).has("inbox"));
@@ -331,11 +268,11 @@ export default function Me() {
         const result = await waitlist.redeem(link);
         if (!result.signedIn) {
           history.replaceState(null, "", "/app");
-          setElsewhere(result.reason === "device_taken" ? "device_taken" : "confirmed");
+          setElsewhere(result.reason === "device_taken" ? "device_taken" : "opened_elsewhere");
           return;
         }
         history.replaceState(null, "", "/app");
-        setCelebrate("confirmed");
+        setCelebrate("back");
         setMember(result.member);
         return;
       }
@@ -369,7 +306,7 @@ export default function Me() {
   const refreshBoard = useCallback(() => void waitlist.leaderboard().then(setBoard).catch(() => undefined), []);
   useEffect(() => {
     if (member) refreshBoard();
-  }, [member?.referrals.verified, Boolean(member), refreshBoard]);
+  }, [member?.referrals.joined, Boolean(member), refreshBoard]);
 
   // Coming back to the app (say, after tapping the email link in the mail app): show the latest.
   useEffect(() => {
@@ -377,12 +314,7 @@ export default function Me() {
       if (document.visibilityState !== "visible" || !memberToken.get()) return;
       void waitlist
         .me()
-        .then((next) => {
-          setMember((previous) => {
-            if (previous && !previous.emailVerified && next.emailVerified) setCelebrate("confirmed");
-            return next;
-          });
-        })
+        .then(setMember)
         .catch(() => undefined);
     };
     document.addEventListener("visibilitychange", refresh);
@@ -391,16 +323,16 @@ export default function Me() {
 
   if (elsewhere) {
     const copy = {
-      confirmed: {
-        title: "Email confirmed",
-        body: "Thanks. Go back to the CreditPay app on the phone you joined with to see your page.",
+      opened_elsewhere: {
+        title: "Open CreditPay on your phone",
+        body: "Your page lives in the CreditPay app on the phone you joined with. Open it there.",
       },
       other_device: {
         title: "This account lives on another phone",
         body: "Each CreditPay account works on one phone only. Open CreditPay on the phone you joined with. If you've lost it or changed phones, contact support to move your account.",
       },
       device_taken: {
-        title: "Email confirmed",
+        title: "This phone has another account",
         body: "This phone already holds a different CreditPay account, so we can't open this one here. Each phone can hold one account.",
       },
     }[elsewhere];
@@ -466,7 +398,6 @@ export default function Me() {
       )}
       <main className="m-body">
         {celebrate && <Celebrate kind={celebrate} member={member} />}
-        {!member.emailVerified && <ConfirmEmail member={member} />}
         <ShareSection member={member} />
         <StatsCard member={member} board={board} />
 
@@ -485,7 +416,6 @@ export default function Me() {
               </dt>
               <dd>
                 {member.maskedEmail}
-                <span className={`m-pill${member.emailVerified ? " is-ok" : ""}`}>{member.emailVerified ? "Confirmed" : "Not confirmed"}</span>
               </dd>
             </div>
             <div>

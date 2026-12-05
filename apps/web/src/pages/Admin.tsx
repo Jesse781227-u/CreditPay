@@ -7,14 +7,10 @@ import { Field, Spinner } from "../ui";
 
 interface Row {
   members: number;
-  verified: number;
 }
 interface Summary {
   totals: {
     members: number;
-    emailVerified: number;
-    phoneVerified: number;
-    verified: number;
     referred: number;
     emailOptOuts: number;
     outsideNigeria: number;
@@ -25,12 +21,12 @@ interface Summary {
   byArea: (Row & { state: string; city: string; area: string })[];
   byDay: { day: string; members: number }[];
   bySalary: (Row & { salary: string })[];
-  topReferrers: { name: string; code: string; userId: string; state: string; city: string; joined: number; pending: number }[];
+  topReferrers: { name: string; code: string; userId: string; state: string; city: string; joined: number }[];
 }
 interface Campaign {
   id: string;
   template: "verify_reminder" | "launch_day";
-  audience: "all" | "unverified";
+  audience: "all";
   launchAt: string;
   sendAt: string;
   status: "SCHEDULED" | "SENDING" | "SENT" | "CANCELLED";
@@ -38,7 +34,7 @@ interface Campaign {
 }
 
 const TEMPLATE_LABEL = { verify_reminder: "48 hours before launch", launch_day: "Launch day announcement" };
-const AUDIENCE_LABEL = { all: "Everyone on the list", unverified: "Only members who haven't confirmed their email" };
+const AUDIENCE_LABEL = { all: "Everyone on the list" };
 
 const ROLES_KEY = "creditpay.staff.roles";
 const storedRoles = (): string[] => {
@@ -160,7 +156,7 @@ function toLocalInput(date: Date): string {
 function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: boolean; onSignOut: () => void }) {
   const [campaigns, setCampaigns] = useState<Campaign[] | null>(null);
   const [template, setTemplate] = useState<Campaign["template"]>("verify_reminder");
-  const [audience, setAudience] = useState<Campaign["audience"]>("all");
+  const audience: Campaign["audience"] = "all";
   const [launch, setLaunch] = useState(() => {
     const date = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000);
     date.setHours(9, 0, 0, 0);
@@ -229,13 +225,7 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
               <option value="launch_day">{TEMPLATE_LABEL.launch_day}</option>
             </select>
           </label>
-          <label>
-            Send to
-            <select value={audience} onChange={(event) => setAudience(event.target.value as Campaign["audience"])}>
-              <option value="all">{AUDIENCE_LABEL.all}</option>
-              <option value="unverified">{AUDIENCE_LABEL.unverified}</option>
-            </select>
-          </label>
+          <p className="panel-lede">Goes to {AUDIENCE_LABEL.all.toLowerCase()}.</p>
           <label>
             Launch date and time (your time zone)
             <input type="datetime-local" value={launch} onChange={(event) => setLaunch(event.target.value)} required />
@@ -428,7 +418,6 @@ export default function Admin() {
           <section className="tiles">
             {[
               { label: "Members", value: summary.totals.members },
-              { label: "Email confirmed", value: summary.totals.verified, note: pct(summary.totals.verified, summary.totals.members) },
               { label: "Joined through a referral", value: summary.totals.referred, note: pct(summary.totals.referred, summary.totals.members) },
               { label: "Launch alerts on", value: summary.totals.pushSubscribers },
               { label: "Signed up from outside Nigeria", value: summary.totals.outsideNigeria, note: "by IP address" },
@@ -454,7 +443,7 @@ export default function Admin() {
               rows={[...SALARY_RANGES, { value: "unknown", label: "Not asked (joined before the question)" }]
                 .map((range) => ({
                   label: range.label,
-                  ...(summary.bySalary.find((row) => row.salary === range.value) ?? { members: 0, verified: 0 }),
+                  ...(summary.bySalary.find((row) => row.salary === range.value) ?? { members: 0 }),
                 }))
                 // Bands stay in pay order; the "not asked" row only appears if there are such members.
                 .filter((row, index) => index < SALARY_RANGES.length || row.members > 0)}
@@ -480,7 +469,7 @@ export default function Admin() {
           <section className="panel">
             <h2>Referral leaderboard</h2>
             <p className="panel-lede">
-              Friends who joined with each member's link or code and confirmed their email. Each one moves that
+              Friends who joined with each member's link or code. Each one moves that
               member 100 places up the line. Ties go to whoever got there first. Top 50.
             </p>
             <table className="table">
@@ -489,14 +478,13 @@ export default function Admin() {
                   <th>#</th>
                   <th>Member</th>
                   <th>Location</th>
-                  <th>Confirmed invites</th>
-                  <th>Waiting to confirm</th>
+                  <th>Invites</th>
                 </tr>
               </thead>
               <tbody>
                 {summary.topReferrers.length === 0 && (
                   <tr>
-                    <td colSpan={5} className="empty">
+                    <td colSpan={4} className="empty">
                       No referrals yet.
                     </td>
                   </tr>
@@ -514,7 +502,6 @@ export default function Admin() {
                       {row.city}, {row.state}
                     </td>
                     <td>{number.format(row.joined)}</td>
-                    <td>{number.format(row.pending)}</td>
                   </tr>
                 ))}
               </tbody>

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { ApiError, memberToken, waitlist, type LeaderboardData, type LeaderboardEntry } from "../api";
 import { LogoLoader } from "../brand/Logo";
 import { Icon, LaurelArt, Medal } from "../icons";
-import { CountUp } from "../motion";
 import { navigate, onLink } from "../router";
 import { REWARD } from "../content";
 import "./member.css";
@@ -92,13 +91,13 @@ export default function Leaderboard() {
             {you.rank ? (
               <>
                 You're ranked <strong>#{you.rank}</strong> out of {number.format(board.members)} on the list. So far{" "}
-                {you.invites === 1 ? "1 friend has" : `${number.format(you.invites)} friends have`} joined and confirmed with
+                {you.invites === 1 ? "1 friend has" : `${number.format(you.invites)} friends have`} joined with
                 your code. Keep going to climb higher!
               </>
             ) : (
               <>
-                You're <strong>#{number.format(board.position)}</strong> in line. Get one friend to join with your code and confirm
-                their email to get on the board.
+                You're <strong>#{number.format(board.position)}</strong> in line. Get one friend to join with your code to get on
+                the board.
               </>
             )}
           </p>
@@ -119,7 +118,7 @@ export default function Leaderboard() {
                   <Icon name="trophy" size={30} />
                 </span>
                 <h2>The top spot is open</h2>
-                <p>No one has a confirmed invite yet. Share your code first and lead the board.</p>
+                <p>No one has invited a friend yet. Share your code first and lead the board.</p>
                 <a className="btn" href="/app" onClick={onLink}>
                   Share my code
                 </a>
@@ -146,20 +145,8 @@ export default function Leaderboard() {
           </section>
         )}
 
-        {board && board.pending > 0 && (
-          <section className="m-card lb-pending pop-in">
-            <strong>
-              <CountUp value={board.pending} />
-            </strong>
-            <p>
-              {board.pending === 1 ? "friend has" : "friends have"} joined with your code but not confirmed their email yet. Remind
-              them to tap the link we sent, so they count.
-            </p>
-          </section>
-        )}
-
         <p className="lb-note">
-          Ranked by confirmed friends. Ties go to whoever got there first. Emails are partly hidden so you can spot yours.
+          Ranked by friends who joined with each code. Ties go to whoever got there first. Emails are partly hidden so you can spot yours.
         </p>
       </main>
     </div>

@@ -98,9 +98,7 @@ describe("joining the waitlist", () => {
       state: "Lagos",
       city: "Ikeja",
       area: "Allen Avenue",
-      emailVerified: false,
-      phoneVerified: false,
-      referrals: { joined: 0, verified: 0 },
+      referrals: { joined: 0 },
     });
     expect(joined.member.referralCode).toMatch(/^[0-9A-Z]{7}$/);
     expect(joined.member.referralLink).toBe(`https://creditpay.test/?ref=${joined.member.referralCode}`);
@@ -139,7 +137,7 @@ describe("joining the waitlist", () => {
     expect((await call("POST", "/waitlist", undefined, { ...ADA, acceptedTerms: false })).status).toBe(400);
   });
 
-  it("credits the referrer, and counts a referral as verified only once both checks pass", async () => {
+  it("credits the referrer the moment a friend joins, with no email check", async () => {
     const ada = await join();
     expect((await call("GET", `/waitlist/referrer/${ada.member.referralCode}`)).body.data.firstName).toBe("Ada");
 
@@ -149,19 +147,21 @@ describe("joining the waitlist", () => {
       phone: "08055554444",
       referralCode: ada.member.referralCode.toLowerCase(),
     });
-    expect((await call("GET", "/waitlist/me", ada.token)).body.data.referrals).toEqual({ joined: 1, verified: 0 });
-
-    await call("POST", "/waitlist/link", undefined, { token: linkToken(ctx.email.sent.at(-1)!.text) });
-    await call("POST", "/waitlist/me/phone/send", ben.token);
-    await call("POST", "/waitlist/me/phone/verify", ben.token, { code: lastCode() });
-    expect((await call("GET", "/waitlist/me", ada.token)).body.data.referrals).toEqual({ joined: 1, verified: 1 });
+    expect(ben.member.position).toBe(2);
+    const adaNow = (await call("GET", "/waitlist/me", ada.token)).body.data;
+    expect(adaNow.referrals).toEqual({ joined: 1 });
+    expect(adaNow.position).toBe(1);
   });
 
 
 
-  it("refuses to open in production without a real email provider", async () => {
+  it("opens in production without an email provider, but then sends no email and offers no sign-in links", async () => {
     const app = buildApp({ ...ctx.deps, config: { ...ctx.deps.config, environment: "production" } });
-    expect((await call("POST", "/waitlist", undefined, ADA, app)).status).toBe(500);
+    const joined = await call("POST", "/waitlist", undefined, ADA, app, await newDevice());
+    expect(joined.status).toBe(201);
+    expect(joined.body.data.welcomeEmailSent).toBe(false);
+    expect(ctx.email.sent).toHaveLength(0);
+    expect((await call("POST", "/waitlist/signin", undefined, { email: ADA.email }, app)).status).toBe(500);
   });
 });
 
@@ -240,10 +240,9 @@ describe("notifications", () => {
     await call("POST", "/waitlist/me/phone/verify", token, { code: lastCode() });
   }
 
-  it("sends the 48-hour reminder to unverified members by email and push, exactly once", async () => {
+  it("sends the 48-hour reminder to everyone by email and push, exactly once", async () => {
     const ada = await join();
-    const ben = await join({ fullName: "Ben Eze", email: "ben@example.ng", phone: "08055554444" });
-    await verifyEverything(ben.token);
+    await join({ fullName: "Ben Eze", email: "ben@example.ng", phone: "08055554444" });
     const cy = await join({ fullName: "Cy Udo", email: "cy@example.ng", phone: "08066665555" });
 
     const subscription = {
@@ -258,7 +257,7 @@ describe("notifications", () => {
     const launchAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
     const created = await call("POST", "/admin/waitlist/campaigns", admin, {
       template: "verify_reminder",
-      audience: "unverified",
+      audience: "all",
       launchAt: launchAt.toISOString(),
     });
     expect(created.status).toBe(201);
@@ -266,14 +265,11 @@ describe("notifications", () => {
     ctx.email.sent.length = 0;
     await dispatchNotifications(ctx.deps, { emails: 50, pushes: 50 });
 
-    expect(ctx.email.sent.map((message) => message.to).sort()).toEqual(["ada@example.ng", "cy@example.ng"]);
+    expect(ctx.email.sent.map((message) => message.to).sort()).toEqual(["ada@example.ng", "ben@example.ng", "cy@example.ng"]);
     const toAda = ctx.email.sent.find((message) => message.to === "ada@example.ng")!;
     expect(toAda.subject).toMatch(/48 hours/);
-    expect(toAda.subject).toMatch(/confirm your email/);
-    expect(toAda.text).toMatch(/Confirm your email now/);
+    expect(toAda.text).not.toMatch(/[Cc]onfirm/);
     expect(toAda.unsubscribeUrl).toMatch(/\/api\/v1\/waitlist\/unsubscribe\?m=/);
-    const toCy = ctx.email.sent.find((message) => message.to === "cy@example.ng")!;
-    expect(toCy.text).toMatch(/Confirm your email now/);
 
     // The emailed button signs the member in.
     expect((await call("POST", "/waitlist/link", undefined, { token: linkToken(toAda.text) })).status).toBe(200);
@@ -290,11 +286,11 @@ describe("notifications", () => {
     expect(campaign?.status).toBe("SENT");
 
     await dispatchNotifications(ctx.deps, { emails: 50, pushes: 50 });
-    expect(ctx.email.sent).toHaveLength(2);
+    expect(ctx.email.sent).toHaveLength(3);
     expect(ctx.push.sent).toHaveLength(1);
 
     const listed = await call("GET", "/admin/waitlist/campaigns", admin);
-    expect(listed.body.data[0].deliveries).toMatchObject({ EMAIL: { SENT: 2 }, PUSH: { SENT: 1, SKIPPED: 1 } });
+    expect(listed.body.data[0].deliveries).toMatchObject({ EMAIL: { SENT: 3 }, PUSH: { SENT: 1, SKIPPED: 1 } });
   });
 
   it("waits for the send time, can be cancelled, and retries failed email", async () => {
@@ -367,11 +363,10 @@ describe("staff report", () => {
 
     const support = await signInStaff(ctx, "customer_support");
     const summary = (await call("GET", "/admin/waitlist/summary", support)).body.data;
-    expect(summary.totals).toMatchObject({ members: 3, referred: 1, verified: 0 });
+    expect(summary.totals).toMatchObject({ members: 3, referred: 1 });
     expect(summary.byState[0]).toMatchObject({ state: "Lagos", members: 2 });
     expect(summary.byCity[0]).toMatchObject({ state: "Lagos", city: "Ikeja", members: 2 });
-    // Ben hasn't confirmed his email, so he is waiting rather than counted.
-    expect(summary.topReferrers[0]).toMatchObject({ name: "Ada Obi", joined: 0, pending: 1 });
+    expect(summary.topReferrers[0]).toMatchObject({ name: "Ada Obi", joined: 1 });
     expect(summary.topReferrers[0].userId).toMatch(ID);
 
     // Support can read but not notify.
@@ -453,23 +448,14 @@ describe("user IDs, referral codes and the leaderboard", () => {
     expect(bad.body.error.details.fields).toEqual(["referralCode"]);
   });
 
-  /** Opens the member's latest emailed link on their own phone, which confirms the email. */
-  async function confirm(joined: { phone: TestDevice; member: { maskedEmail: string } }, email: string) {
-    const mail = ctx.email.sent.filter((message) => message.to === email).at(-1)!;
-    const result = await call("POST", "/waitlist/link", undefined, { token: linkToken(mail.text) }, ctx.app, joined.phone);
-    expect(result.body.data.signedIn).toBe(true);
-  }
-
-  it("ranks members by friends who joined and confirmed, first to get there wins a tie", async () => {
+  it("ranks members by friends who joined, first to get there wins a tie", async () => {
     const ada = await join({ email: "oxford.ogy@gmail.com" });
     const ben = await join(person(1));
     let n = 10;
-    // Ben's two friends confirm first, then Ada's two; Ada gets a third that never confirms.
+    // Ben's two friends join first, then Ada's two.
     for (const code of [ben.member.referralCode, ben.member.referralCode, ada.member.referralCode, ada.member.referralCode]) {
-      n += 1;
-      await confirm(await join(person(n, { referralCode: code })), `p${n}@example.ng`);
+      await join(person((n += 1), { referralCode: code }));
     }
-    await join(person((n += 1), { referralCode: ada.member.referralCode }));
 
     const board = await call("GET", "/waitlist/me/leaderboard", ben.token);
     expect(board.status).toBe(200);
@@ -477,20 +463,20 @@ describe("user IDs, referral codes and the leaderboard", () => {
       { rank: 1, userId: ben.member.userId, email: "p****@example.ng", invites: 2, you: true },
       { rank: 2, userId: ada.member.userId, email: "ox****gy@gmail.com", invites: 2, you: false },
     ]);
-    expect(board.body.data).toMatchObject({ pending: 0, members: 7 });
+    expect(board.body.data).toMatchObject({ members: 6 });
+    expect(board.body.data).not.toHaveProperty("pending");
     const adaBoard = await call("GET", "/waitlist/me/leaderboard", ada.token);
     expect(adaBoard.body.data.you).toMatchObject({ rank: 2, invites: 2 });
-    expect(adaBoard.body.data.pending).toBe(1);
-    expect((await call("GET", "/waitlist/me", ada.token)).body.data.referrals).toEqual({ joined: 3, verified: 2 });
+    expect((await call("GET", "/waitlist/me", ada.token)).body.data.referrals).toEqual({ joined: 2 });
 
     const newcomer = await join(person((n += 1)));
     const empty = await call("GET", "/waitlist/me/leaderboard", newcomer.token);
     expect(empty.body.data.you).toMatchObject({ rank: null, invites: 0, you: true, userId: newcomer.member.userId });
     expect(JSON.stringify(empty.body.data)).not.toContain("oxford");
 
-    // Place in line: confirmed invites move people forward, 100 places each; nobody is ever without a place.
-    expect(empty.body.data.position).toBe(8);
-    expect((await call("GET", "/waitlist/me", ada.token)).body.data).toMatchObject({ position: 1, members: 8 });
+    // Place in line: each invite moves people forward 100 places; nobody is ever without a place.
+    expect(empty.body.data.position).toBe(7);
+    expect((await call("GET", "/waitlist/me", ada.token)).body.data).toMatchObject({ position: 1, members: 7 });
     expect((await call("GET", "/waitlist/me", ben.token)).body.data.position).toBe(2);
   });
 
@@ -516,7 +502,7 @@ describe("salary range", () => {
     expect(row?.salaryRange).toBe("250k_500k");
     const reader = await signInStaff(ctx, "customer_support");
     const summary = await call("GET", "/admin/waitlist/summary", reader);
-    expect(summary.body.data.bySalary).toEqual([{ salary: "250k_500k", members: 1, verified: 0 }]);
+    expect(summary.body.data.bySalary).toEqual([{ salary: "250k_500k", members: 1 }]);
   });
 });
 
@@ -649,21 +635,20 @@ describe("in-app notifications", () => {
     keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) },
   };
 
-  it("lists the welcome, friends who joined, and pushes to the inviter when a friend confirms", async () => {
+  it("lists the welcome and friends who joined, and pushes to the inviter when a friend joins", async () => {
     const ada = await join();
     await call("POST", "/waitlist/me/push", ada.token, subscription);
     let list = (await call("GET", "/waitlist/me/notifications", ada.token)).body.data;
     expect(list.map((item: { kind: string }) => item.kind)).toEqual(["welcome"]);
     expect(list[0].body).toContain(ada.member.userId);
 
-    await join({ fullName: "Ben Eze", email: "ben@example.ng", phone: "08055554444", referralCode: ada.member.referralCode });
     expect(ctx.push.sent).toHaveLength(0);
-    await call("POST", "/waitlist/link", undefined, { token: linkToken(ctx.email.sent.at(-1)!.text) });
+    await join({ fullName: "Ben Eze", email: "ben@example.ng", phone: "08055554444", referralCode: ada.member.referralCode });
 
     expect(ctx.push.sent).toHaveLength(1);
     expect(ctx.push.sent[0]).toMatchObject({ notice: { title: expect.stringMatching(/moved up/), url: "/app?inbox=1" } });
     list = (await call("GET", "/waitlist/me/notifications", ada.token)).body.data;
-    expect(list.map((item: { kind: string }) => item.kind).sort()).toEqual(["friend_confirmed", "friend_joined", "welcome"]);
+    expect(list.map((item: { kind: string }) => item.kind).sort()).toEqual(["friend_joined", "welcome"]);
     // The inviter isn't told who joined.
     expect(JSON.stringify(list)).not.toContain("Ben");
   });
