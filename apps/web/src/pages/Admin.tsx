@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNo
 import { SALARY_RANGES } from "@creditpay/shared";
 import { ApiError, call, staffToken } from "../api";
 import { Logo } from "../brand/Logo";
-import { onLink } from "../router";
+import { navigate, onLink, usePath } from "../router";
+import "./admin.css";
 import { Field, Spinner } from "../ui";
 
 interface Row {
@@ -37,6 +38,7 @@ const TEMPLATE_LABEL = { verify_reminder: "48 hours before launch", launch_day: 
 const AUDIENCE_LABEL = { all: "Everyone on the list" };
 
 const ROLES_KEY = "creditpay.staff.roles";
+const WHO_KEY = "creditpay.staff.who";
 const storedRoles = (): string[] => {
   try {
     return JSON.parse(sessionStorage.getItem(ROLES_KEY) ?? "[]") as string[];
@@ -103,9 +105,10 @@ function Login({ onDone }: { onDone: () => void }) {
     setBusy(true);
     setError("");
     try {
-      const result = await call<{ token: string; staff: { role: string } }>("POST", "/staff/login", { email, password });
+      const result = await call<{ token: string; staff: { role: string; email: string; name: string | null } }>("POST", "/staff/login", { email, password });
       staffToken.set(result.token);
       sessionStorage.setItem(ROLES_KEY, JSON.stringify([result.staff.role]));
+      sessionStorage.setItem(WHO_KEY, JSON.stringify({ email: result.staff.email, name: result.staff.name, role: result.staff.role }));
       onDone();
     } catch (caught) {
       setError((caught as ApiError).message);
@@ -115,9 +118,11 @@ function Login({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <main className="form-page admin-login">
+    <main className="adm-login">
+      <div className="adm-login-card">
       <Logo height={27} motion="draw" />
       <h1>Staff sign-in</h1>
+      <p className="adm-muted">The CreditPay waitlist dashboard. For CreditPay staff only.</p>
       <form className="form" onSubmit={submit}>
         <Field id="email" label="Work email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} />
         <Field
@@ -133,30 +138,34 @@ function Login({ onDone }: { onDone: () => void }) {
           {busy ? <Spinner /> : "Sign in"}
         </button>
       </form>
+      </div>
     </main>
   );
 }
 
 /* ---------------- Charts ---------------- */
 
-/** Ranked bars of members. */
-function BarList({ rows, label }: { rows: (Row & { label: string; sub?: string })[]; label: string }) {
+/** Ranked bars of members: name and count on one line, a thin bar under them, share of the total on the right. */
+function BarList({ rows, label, of }: { rows: (Row & { label: string; sub?: string })[]; label: string; of?: number }) {
   const max = Math.max(1, ...rows.map((row) => row.members));
+  // Shares are of all members, not of the rows shown, so a top-10 list still reads right.
+  const total = of ?? rows.reduce((sum, row) => sum + row.members, 0);
   if (rows.length === 0) return <p className="empty">No sign-ups yet.</p>;
   return (
     <ol className="bars" aria-label={label}>
       {rows.map((row) => (
-        <li key={`${row.label}|${row.sub ?? ""}`} tabIndex={0} data-tip={`${row.label}: ${number.format(row.members)} members`}>
+        <li key={`${row.label}|${row.sub ?? ""}`}>
           <span className="bar-label">
             {row.label}
             {row.sub && <small>{row.sub}</small>}
           </span>
-          <span className="bar-track">
-            {/* Nothing drawn for zero, so an empty row can't be read as a small amount. */}
-            {row.members > 0 && <span className="bar bar-members" style={{ width: `${(row.members / max) * 100}%` }} />}
-          </span>
           <span className="bar-value">
             {number.format(row.members)}
+            <small>{pct(row.members, total)}</small>
+          </span>
+          <span className="bar-track">
+            {/* Nothing drawn for zero, so an empty row can't be read as a small amount. */}
+            {row.members > 0 && <span className="bar" style={{ width: `${(row.members / max) * 100}%` }} />}
           </span>
         </li>
       ))}
@@ -167,21 +176,30 @@ function BarList({ rows, label }: { rows: (Row & { label: string; sub?: string }
 function Daily({ days }: { days: Summary["byDay"] }) {
   if (days.length === 0) return <p className="empty">No sign-ups yet.</p>;
   const recent = days.slice(-30);
-  const max = Math.max(1, ...recent.map((day) => day.members));
-  const label = (day: string) => new Intl.DateTimeFormat("en-NG", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+  const top = Math.max(1, ...recent.map((day) => day.members));
+  // A round ceiling for the scale, so the gridlines read as plain numbers.
+  const step = 10 ** Math.floor(Math.log10(top));
+  const max = Math.ceil(top / step) * step;
+  const label = (day: string) => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${day}T00:00:00Z`));
+  const every = Math.ceil(recent.length / 6);
   return (
     <figure className="daily">
-      <div className="daily-plot" role="img" aria-label={`Sign-ups per day, last ${recent.length} days. Peak ${number.format(max)}.`}>
-        <span className="daily-max">{number.format(max)}</span>
+      <div className="daily-grid" aria-hidden="true">
+        {[max, max / 2, 0].map((value) => (
+          <span key={value}>{number.format(value)}</span>
+        ))}
+      </div>
+      <div className="daily-plot" role="img" aria-label={`Sign-ups per day, last ${recent.length} days. Peak ${number.format(top)}.`}>
         {recent.map((day) => (
           <span key={day.day} className="daily-col" tabIndex={0} data-tip={`${label(day.day)}: ${number.format(day.members)} sign-ups`}>
-            <i style={{ height: `${Math.max(2, (day.members / max) * 100)}%` }} />
+            <i style={{ height: `${day.members === 0 ? 0 : Math.max(2, (day.members / max) * 100)}%` }} />
           </span>
         ))}
       </div>
       <figcaption className="daily-axis">
-        <span>{label(recent[0]!.day)}</span>
-        <span>{label(recent.at(-1)!.day)}</span>
+        {recent.map((day, index) => (
+          <span key={day.day}>{(recent.length - 1 - index) % every === 0 ? label(day.day) : ""}</span>
+        ))}
       </figcaption>
     </figure>
   );
@@ -276,12 +294,12 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
   const reach = pending ? Math.max(pending.preview.email?.recipients ?? 0, pending.preview.push.recipients) : 0;
 
   return (
+    <>
     <section className="panel">
-      <h2>Notifications</h2>
-      <p className="panel-lede">
-        Sent by email (when an email service is set up) and by push to members who turned on notifications. Sending runs every
-        minute in batches. All times are Lagos time (WAT).
-      </p>
+      <header className="panel-head">
+        <h2>New message</h2>
+        <p className="adm-muted">Goes by push to members with notifications on, and by email once an email service is set up.</p>
+      </header>
       {canNotify ? (
         <form className="campaign-form" onSubmit={(event) => event.preventDefault()}>
           <label>
@@ -291,12 +309,12 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
               <option value="launch_day">{TEMPLATE_LABEL.launch_day}</option>
             </select>
           </label>
-          <p className="panel-lede">Goes to {AUDIENCE_LABEL.all.toLowerCase()}.</p>
           <label>
             Launch date and time, Lagos time (WAT)
             <input type="datetime-local" lang="en-GB" value={launch} onChange={(event) => setLaunch(event.target.value)} required />
           </label>
           <p className="campaign-when">
+            <span className="campaign-who">To {AUDIENCE_LABEL.all.toLowerCase()}</span>
             {validLaunch && sendAt ? (
               <>
                 Launch: <strong>{when(launchAt.toISOString())}</strong>
@@ -317,18 +335,19 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
           {error && <p className="field-error">{error}</p>}
           <div className="campaign-buttons">
             {!sendAtPassed && (
-              <button className="btn" type="button" disabled={busy || !validLaunch} onClick={() => void review(false)}>
+              <button className="adm-btn adm-btn-primary" type="button" disabled={busy || !validLaunch} onClick={() => void review(false)}>
                 {busy && !pending ? <Spinner /> : "Schedule…"}
               </button>
             )}
-            <button className="btn btn-outline" type="button" disabled={busy || !validLaunch} onClick={() => void review(true)}>
+            <button className="adm-btn" type="button" disabled={busy || !validLaunch} onClick={() => void review(true)}>
               Send now…
             </button>
           </div>
         </form>
       ) : (
-        <p className="panel-lede">Your role can view notifications but not send them.</p>
+        <p className="adm-muted">Your role can view notifications but not send them.</p>
       )}
+    </section>
 
       {pending && sendAt && (
         <Dialog title={pending.now ? "Send this now?" : "Schedule this message?"} onClose={() => setPending(null)}>
@@ -370,11 +389,11 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
             </label>
           )}
           <div className="dialog-actions">
-            <button className="btn btn-outline" type="button" onClick={() => setPending(null)}>
+            <button className="adm-btn" type="button" onClick={() => setPending(null)}>
               Back
             </button>
             <button
-              className={`btn${pending.now ? " btn-danger" : ""}`}
+              className={`adm-btn ${pending.now ? "adm-btn-danger" : "adm-btn-primary"}`}
               type="button"
               disabled={busy || (pending.now && typed.trim().toUpperCase() !== "SEND")}
               onClick={() => void commit()}
@@ -385,6 +404,12 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
         </Dialog>
       )}
 
+      <section className="panel">
+      <header className="panel-head">
+        <h2>Scheduled and sent</h2>
+        <p className="adm-muted">Sending runs every minute, in batches.</p>
+      </header>
+      <div className="adm-table-wrap">
       <table className="table campaigns">
         <thead>
           <tr>
@@ -445,7 +470,9 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
           ))}
         </tbody>
       </table>
+      </div>
     </section>
+    </>
   );
 }
 
@@ -458,6 +485,11 @@ export default function Admin() {
   const [downloading, setDownloading] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportTyped, setExportTyped] = useState("");
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [showAllReferrers, setShowAllReferrers] = useState(false);
+  const rawPath = usePath();
+  const path = rawPath.replace(/\/+$/, "") || "/admin";
 
   // Staff pages stay out of search engines (the server also sends a noindex header).
   useEffect(() => {
@@ -472,19 +504,25 @@ export default function Admin() {
     void call("POST", "/staff/logout", undefined, staffToken.get()).catch(() => undefined);
     staffToken.clear();
     sessionStorage.removeItem(ROLES_KEY);
+    sessionStorage.removeItem(WHO_KEY);
+    navigate("/admin", { replace: true });
     setToken(null);
     setSummary(null);
   }, []);
 
   const load = useCallback(async () => {
     if (!token) return;
+    setLoading(true);
     try {
       setSummary(await call<Summary>("GET", "/admin/waitlist/summary", undefined, token));
+      setUpdatedAt(new Date());
       setError("");
     } catch (caught) {
       const apiError = caught as ApiError;
       if (apiError.status === 401) signOut();
       else setError(apiError.status === 403 ? "Your account can't see the waitlist report." : apiError.message);
+    } finally {
+      setLoading(false);
     }
   }, [token, signOut]);
 
@@ -528,180 +566,288 @@ export default function Admin() {
 
   if (!token) return <Login onDone={() => setToken(staffToken.get())} />;
 
+  const view = VIEWS.find((item) => item.path === path) ?? VIEWS[0]!;
+  const who = storedWho();
+  const today = todayInLagos();
+  const joinedToday = summary?.byDay.find((day) => day.day === today)?.members ?? 0;
+  const lastWeek = (summary?.byDay ?? []).filter((day) => day.day > daysAgo(7)).reduce((sum, day) => sum + day.members, 0);
+
   return (
-    <div className="admin">
-      <header className="admin-bar">
-        <a href="/" onClick={onLink}>
-          <Logo height={24} />
+    <div className="adm">
+      <aside className="adm-side">
+        <a className="adm-brand" href="/" onClick={onLink} aria-label="CreditPay home">
+          <Logo height={22} />
+          <span>Staff</span>
         </a>
-        <span className="admin-title">Waitlist</span>
-        <div className="admin-actions">
-          <button className="btn btn-small btn-outline" type="button" onClick={() => void load()}>
-            Refresh
-          </button>
-          <button
-            className="btn btn-small btn-outline"
-            type="button"
-            onClick={() => {
-              setExportTyped("");
-              setExporting(true);
-            }}
-            disabled={downloading || !summary}
-          >
-            {downloading ? <Spinner /> : (
-              <>
-                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />
-                </svg>
-                Export CSV
-              </>
-            )}
-          </button>
-          <button className="link" type="button" onClick={signOut}>
-            Sign out
+        <nav className="adm-nav" aria-label="Sections">
+          {VIEWS.map((item) => (
+            <a
+              key={item.path}
+              href={item.path}
+              className={item === view ? "is-active" : undefined}
+              aria-current={item === view ? "page" : undefined}
+              onClick={onLink}
+            >
+              {item.icon}
+              <span>{item.label}</span>
+            </a>
+          ))}
+        </nav>
+        <div className="adm-who">
+          <span className="adm-avatar" aria-hidden="true">
+            {(who?.name ?? who?.email ?? "?").slice(0, 1).toUpperCase()}
+          </span>
+          <span className="adm-who-text">
+            <strong>{who?.name ?? who?.email ?? "Signed in"}</strong>
+            <small>{ROLE_LABEL[roles[0] ?? ""] ?? "Staff"}</small>
+          </span>
+          <button className="adm-icon-btn" type="button" onClick={signOut} title="Sign out" aria-label="Sign out">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H4" />
+            </svg>
           </button>
         </div>
-      </header>
+      </aside>
 
-      {exporting && summary && (
-        <Dialog title="Export the member list?" onClose={() => setExporting(false)}>
-          <p className="dialog-lede">
-            The file holds personal data for <strong>{number.format(summary.totals.members)}</strong>{" "}
-            {summary.totals.members === 1 ? "member" : "members"}: names, phone numbers, emails, areas and salary ranges. Keep it
-            on a work device, share it only with people who need it, and delete it when you're done. This export is logged
-            with your name.
-          </p>
-          <label className="dialog-confirm">
-            Type <strong>{summary.totals.members}</strong> to confirm
-            <input value={exportTyped} onChange={(event) => setExportTyped(event.target.value)} inputMode="numeric" autoComplete="off" autoFocus />
-          </label>
-          <div className="dialog-actions">
-            <button className="btn btn-outline" type="button" onClick={() => setExporting(false)}>
-              Cancel
-            </button>
-            <button className="btn" type="button" disabled={exportTyped.trim() !== String(summary.totals.members)} onClick={() => void download()}>
-              Export
-            </button>
-          </div>
-        </Dialog>
-      )}
-
-      {error && (
-        <p className="form-error admin-error" role="alert">
-          {error}
-        </p>
-      )}
-      {!summary && !error && (
-        <div className="page-loading" aria-busy="true">
-          <Spinner />
-        </div>
-      )}
-
-      {summary && (
-        <main className="admin-main">
-          <section className="tiles">
-            {[
-              { label: "Members", value: summary.totals.members },
-              { label: "Joined through a referral", value: summary.totals.referred, note: pct(summary.totals.referred, summary.totals.members) },
-              { label: "Launch alerts on", value: summary.totals.pushSubscribers },
-              { label: "Signed up from outside Nigeria", value: summary.totals.outsideNigeria, note: "by IP address" },
-              { label: "Unsubscribed from email", value: summary.totals.emailOptOuts },
-            ].map((tile) => (
-              <div className="tile" key={tile.label}>
-                <p className="tile-label">{tile.label}</p>
-                <p className="tile-value">{number.format(tile.value)}</p>
-                {tile.note && <p className="tile-note">{tile.note}</p>}
-              </div>
-            ))}
-          </section>
-
-          <section className="panel">
-            <h2>Sign-ups per day</h2>
-            <Daily days={summary.byDay} />
-          </section>
-
-          <section className="panel">
-            <h2>Monthly salary</h2>
-            <BarList
-              label="Members by salary range"
-              rows={[...SALARY_RANGES, { value: "unknown", label: "Not asked (joined before the question)" }]
-                .map((range) => ({
-                  label: range.label,
-                  ...(summary.bySalary.find((row) => row.salary === range.value) ?? { members: 0 }),
-                }))
-                // Bands stay in pay order; the "not asked" row only appears if there are such members.
-                .filter((row, index) => index < SALARY_RANGES.length || row.members > 0)}
-            />
-          </section>
-
-          <section className="panel">
-            <h2>Where members live: states</h2>
-            <BarList label="Members by state" rows={summary.byState.map((row) => ({ ...row, label: row.state }))} />
-          </section>
-
-          <div className="panel-pair">
-            <section className="panel">
-              <h2>Top cities and towns</h2>
-                <BarList label="Members by city" rows={cities} />
-            </section>
-            <section className="panel">
-              <h2>Top areas</h2>
-                <BarList label="Members by area" rows={areas} />
-            </section>
-          </div>
-
-          <section className="panel">
-            <h2>Referral leaderboard</h2>
-            <p className="panel-lede">
-              Friends who joined with each member's link or code. Each one moves that
-              member 100 places up the line. Ties go to whoever got there first. Top 50.
+      <div className="adm-body">
+        <header className="adm-top">
+          <div>
+            <h1>{view.title}</h1>
+            <p className="adm-muted">
+              {view.path === "/admin" && updatedAt ? `Updated ${clock(updatedAt)} WAT` : view.lede}
             </p>
-            <table className="table">
-              <thead>
-                <tr>
-                  <th>#</th>
-                  <th>Member</th>
-                  <th>Location</th>
-                  <th>Invites</th>
-                </tr>
-              </thead>
-              <tbody>
-                {summary.topReferrers.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="empty">
-                      No referrals yet.
-                    </td>
-                  </tr>
+          </div>
+          {view.path === "/admin" && (
+            <div className="adm-top-actions">
+              <button className="adm-btn" type="button" onClick={() => void load()} disabled={loading}>
+                <svg className={loading ? "spin" : undefined} viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />
+                </svg>
+                Refresh
+              </button>
+              <button
+                className="adm-btn adm-btn-primary"
+                type="button"
+                onClick={() => {
+                  setExportTyped("");
+                  setExporting(true);
+                }}
+                disabled={downloading || !summary}
+              >
+                {downloading ? <Spinner /> : (
+                  <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" />
+                  </svg>
                 )}
-                {summary.topReferrers.map((row, index) => (
-                  <tr key={row.code}>
-                    <td>{index + 1}</td>
-                    <td>
-                      {row.name}
-                      <small>
-                        {row.userId} · code {row.code}
-                      </small>
-                    </td>
-                    <td>
-                      {row.city}, {row.state}
-                    </td>
-                    <td>{number.format(row.joined)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </section>
+                Export CSV
+              </button>
+            </div>
+          )}
+        </header>
 
-          <Campaigns token={token} canNotify={canNotify} onSignOut={signOut} />
+        {exporting && summary && (
+          <Dialog title="Export the member list?" onClose={() => setExporting(false)}>
+            <p className="dialog-lede">
+              The file holds personal data for <strong>{number.format(summary.totals.members)}</strong>{" "}
+              {summary.totals.members === 1 ? "member" : "members"}: names, phone numbers, emails, areas and salary ranges. Keep it
+              on a work device, share it only with people who need it, and delete it when you're done. This export is logged
+              with your name.
+            </p>
+            <label className="dialog-confirm">
+              Type <strong>{summary.totals.members}</strong> to confirm
+              <input value={exportTyped} onChange={(event) => setExportTyped(event.target.value)} inputMode="numeric" autoComplete="off" autoFocus />
+            </label>
+            <div className="dialog-actions">
+              <button className="adm-btn" type="button" onClick={() => setExporting(false)}>
+                Cancel
+              </button>
+              <button className="adm-btn adm-btn-primary" type="button" disabled={exportTyped.trim() !== String(summary.totals.members)} onClick={() => void download()}>
+                Export
+              </button>
+            </div>
+          </Dialog>
+        )}
 
-          <Members token={token} canRelease={canRelease} onSignOut={signOut} />
+        <main className="adm-main">
+          {error && (
+            <p className="form-error" role="alert">
+              {error}
+            </p>
+          )}
 
-          <Activity token={token} />
+          {view.path === "/admin" &&
+            (!summary ? (
+              !error && (
+                <div className="page-loading" aria-busy="true">
+                  <Spinner />
+                </div>
+              )
+            ) : (
+              <>
+                <section className="kpis">
+                  <Kpi label="Members" value={summary.totals.members} note={`+${number.format(joinedToday)} today · +${number.format(lastWeek)} this week`} accent />
+                  <Kpi label="Joined through a referral" value={summary.totals.referred} note={`${pct(summary.totals.referred, summary.totals.members)} of members`} />
+                  <Kpi label="Notifications on" value={summary.totals.pushSubscribers} note={`${pct(summary.totals.pushSubscribers, summary.totals.members)} of members get push`} />
+                  <Kpi label="Outside Nigeria" value={summary.totals.outsideNigeria} note="Signed up from abroad, by IP address" />
+                </section>
+
+                <Card title="Sign-ups per day" aside={`Last ${Math.min(30, summary.byDay.length)} days`}>
+                  <Daily days={summary.byDay} />
+                </Card>
+
+                <div className="adm-grid">
+                  <Card title="Monthly salary">
+                    <BarList
+                      label="Members by salary range"
+                      rows={[...SALARY_RANGES, { value: "unknown", label: "Not asked (joined before the question)" }]
+                        .map((range) => ({
+                          label: range.label,
+                          ...(summary.bySalary.find((row) => row.salary === range.value) ?? { members: 0 }),
+                        }))
+                        // Bands stay in pay order; the "not asked" row only appears if there are such members.
+                        .filter((row, index) => index < SALARY_RANGES.length || row.members > 0)}
+                    />
+                  </Card>
+                  <Card title="States">
+                    <BarList label="Members by state" of={summary.totals.members} rows={summary.byState.slice(0, 10).map((row) => ({ ...row, label: row.state }))} />
+                  </Card>
+                  <Card title="Top cities and towns">
+                    <BarList label="Members by city" of={summary.totals.members} rows={cities} />
+                  </Card>
+                  <Card title="Top areas">
+                    <BarList label="Members by area" of={summary.totals.members} rows={areas} />
+                  </Card>
+                </div>
+
+                <Card title="Referral leaderboard" aside="Each friend who joins moves a member 100 places up. Ties go to whoever got there first.">
+                  <div className="adm-table-wrap">
+                    <table className="table">
+                      <thead>
+                        <tr>
+                          <th className="num">#</th>
+                          <th>Member</th>
+                          <th>Location</th>
+                          <th className="num">Friends joined</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {summary.topReferrers.length === 0 && (
+                          <tr>
+                            <td colSpan={4} className="empty">
+                              No referrals yet.
+                            </td>
+                          </tr>
+                        )}
+                        {summary.topReferrers.slice(0, showAllReferrers ? 50 : 10).map((row, index) => (
+                          <tr key={row.code}>
+                            <td className="num">
+                              <span className={`rank${index < 3 ? ` rank-${index + 1}` : ""}`}>{index + 1}</span>
+                            </td>
+                            <td>
+                              {row.name}
+                              <small>
+                                {row.userId} · code {row.code}
+                              </small>
+                            </td>
+                            <td>
+                              {row.city}, {row.state}
+                            </td>
+                            <td className="num strong">{number.format(row.joined)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                  {summary.topReferrers.length > 10 && (
+                    <button className="adm-more" type="button" onClick={() => setShowAllReferrers((value) => !value)}>
+                      {showAllReferrers ? "Show top 10" : `Show top ${Math.min(50, summary.topReferrers.length)}`}
+                    </button>
+                  )}
+                </Card>
+              </>
+            ))}
+
+          {view.path === "/admin/members" && <Members token={token} canRelease={canRelease} onSignOut={signOut} />}
+          {view.path === "/admin/notifications" && <Campaigns token={token} canNotify={canNotify} onSignOut={signOut} />}
+          {view.path === "/admin/activity" && <Activity token={token} />}
         </main>
-      )}
+      </div>
     </div>
   );
 }
+
+function Kpi({ label, value, note, accent = false }: { label: string; value: number; note: string; accent?: boolean }) {
+  return (
+    <div className={`kpi${accent ? " kpi-accent" : ""}`}>
+      <p className="kpi-label">{label}</p>
+      <p className="kpi-value">{number.format(value)}</p>
+      <p className="kpi-note">{note}</p>
+    </div>
+  );
+}
+
+function Card({ title, aside, children }: { title: string; aside?: string; children: ReactNode }) {
+  return (
+    <section className="panel">
+      <header className="panel-head">
+        <h2>{title}</h2>
+        {aside && <p className="adm-muted">{aside}</p>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
+const icon = (d: string) => (
+  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d={d} />
+  </svg>
+);
+
+const VIEWS = [
+  { path: "/admin", label: "Overview", title: "Overview", lede: "", icon: icon("M4 13h6V4H4v9Zm10 7h6v-9h-6v9ZM4 20h6v-4H4v4Zm10-16v4h6V4h-6Z") },
+  {
+    path: "/admin/members",
+    label: "Members",
+    title: "Members and phones",
+    lede: "Find a member, release a lost phone, or make a sign-in link.",
+    icon: icon("M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3 3 0 1 0 0-6 3 3 0 0 0 0 6Zm13 9v-1a4 4 0 0 0-3-3.9M16 4.1a3 3 0 0 1 0 5.8"),
+  },
+  {
+    path: "/admin/notifications",
+    label: "Notifications",
+    title: "Notifications",
+    lede: "Schedule the 48-hour reminder and the launch-day message. All times are Lagos time (WAT).",
+    icon: icon("M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"),
+  },
+  {
+    path: "/admin/activity",
+    label: "Activity",
+    title: "Activity log",
+    lede: "Who exported data, sent or cancelled messages, released phones or made sign-in links.",
+    icon: icon("M12 8v4l3 2M3.05 11a9 9 0 1 1 .5 4M3 4v5h5"),
+  },
+];
+
+const ROLE_LABEL: Record<string, string> = {
+  super_admin: "Super admin",
+  operations_admin: "Operations",
+  customer_support: "Customer support",
+};
+
+function storedWho(): { email: string; name: string | null } | null {
+  try {
+    return JSON.parse(sessionStorage.getItem(WHO_KEY) ?? "null") as { email: string; name: string | null } | null;
+  } catch {
+    return null;
+  }
+}
+
+/** Today's date in Lagos as YYYY-MM-DD, the form the summary's days use. */
+const todayInLagos = () => new Date(Date.now() + WAT_MS).toISOString().slice(0, 10);
+const daysAgo = (days: number) => new Date(Date.now() + WAT_MS - days * 86_400_000).toISOString().slice(0, 10);
+const clock = (date: Date) =>
+  new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Lagos" }).format(date);
 
 interface FoundMember {
   id: string;
@@ -781,13 +927,11 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
 
   return (
     <section className="panel">
-      <h2>Members and phones</h2>
-      <p className="panel-lede">
-        Each account works on one phone, and each phone holds one account. When someone loses or changes phones, check it's
-        really them (they should message from the WhatsApp number on the account and tell you their User ID), release the old
-        phone here, then send them the sign-in link on WhatsApp.
-      </p>
       <form className="member-search" onSubmit={search}>
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
         <input
           type="search"
           placeholder="Email, phone, name or User ID"
@@ -795,13 +939,21 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <button className="btn btn-small" type="submit" disabled={busy}>
+        <button className="adm-btn adm-btn-primary" type="submit" disabled={busy}>
           Find
         </button>
       </form>
       {error && <p className="field-error">{error}</p>}
-      {rows && rows.length === 0 && <p className="panel-lede">No members match.</p>}
+      {!rows && (
+        <div className="adm-callout">
+          <strong>Lost or changed phone?</strong> Each account works on one phone, and each phone holds one account. Check it's
+          really them: they should message from the WhatsApp number on the account and tell you their User ID. Then release the
+          old phone and send them a sign-in link on WhatsApp.
+        </div>
+      )}
+      {rows && rows.length === 0 && <p className="empty">No members match.</p>}
       {rows && rows.length > 0 && (
+        <div className="adm-table-wrap">
         <table className="table">
           <thead>
             <tr>
@@ -824,11 +976,11 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
                 <td>
                   {row.device ? (
                     <>
-                      {row.device.label ?? "Registered"}
-                      {row.device.since && <small>since {new Date(row.device.since).toLocaleDateString()}</small>}
+                      <span className="pill pill-ok">{row.device.label ?? "Registered"}</span>
+                      {row.device.since && <small>since {when(row.device.since).split(",")[0]}</small>}
                     </>
                   ) : (
-                    <small>None. Next sign-in registers one</small>
+                    <span className="pill">No phone</span>
                   )}
                 </td>
                 <td>
@@ -855,6 +1007,7 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
             ))}
           </tbody>
         </table>
+        </div>
       )}
       {releasing && (
         <Dialog title={`Release ${releasing.fullName}'s phone?`} onClose={() => setReleasing(null)}>
@@ -878,11 +1031,11 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
             <input value={note} onChange={(event) => setNote(event.target.value)} maxLength={300} placeholder="e.g. Called from the account number, confirmed User ID" />
           </label>
           <div className="dialog-actions">
-            <button className="btn btn-outline" type="button" onClick={() => setReleasing(null)}>
+            <button className="adm-btn" type="button" onClick={() => setReleasing(null)}>
               Cancel
             </button>
             <button
-              className="btn btn-danger"
+              className="adm-btn adm-btn-danger"
               type="button"
               disabled={working || !reason || (reason === "other" && !note.trim())}
               onClick={() => void release()}
@@ -902,11 +1055,11 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
           </p>
           <input className="dialog-link" readOnly value={linkFor.link} onFocus={(event) => event.target.select()} aria-label="Sign-in link" />
           <div className="dialog-actions">
-            <button className="btn btn-outline" type="button" onClick={() => void navigator.clipboard?.writeText(linkFor.link)}>
+            <button className="adm-btn" type="button" onClick={() => void navigator.clipboard?.writeText(linkFor.link)}>
               Copy link
             </button>
             <a
-              className="btn"
+              className="adm-btn adm-btn-whatsapp"
               href={`https://wa.me/${linkFor.phone.replace(/\D/g, "")}?text=${encodeURIComponent(
                 `Hi ${linkFor.firstName}, here's your CreditPay sign-in link. Open CreditPay on your new phone, tap Sign in, and paste it there (on Android you can just tap it): ${linkFor.link}`,
               )}`}
@@ -966,8 +1119,11 @@ function Activity({ token }: { token: string }) {
   }, [token]);
   return (
     <section className="panel">
-      <h2>Activity log</h2>
-      <p className="panel-lede">Who exported data, sent or cancelled messages, released phones or made sign-in links. Latest 100.</p>
+      <header className="panel-head">
+        <h2>Latest 100 actions</h2>
+        <p className="adm-muted">Read-only. Entries can't be edited or removed.</p>
+      </header>
+      <div className="adm-table-wrap">
       <table className="table">
         <thead>
           <tr>
@@ -996,6 +1152,7 @@ function Activity({ token }: { token: string }) {
           ))}
         </tbody>
       </table>
+      </div>
     </section>
   );
 }
