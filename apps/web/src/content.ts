@@ -20,10 +20,6 @@ export const COMPANY = {
   privacyUrl: "",
 };
 
-/** The company's pitch description, as the boss wrote it (word order smoothed). Used on the home page and in share/search text. */
-export const PITCH =
-  "CreditPay is an expense wallet that lets verified salaried individuals buy everyday essentials now from approved vendors and pay later, within 30 days.";
-
 /** Every approved member starts here. */
 export const SPENDING = {
   baseLimit: `₦${new Intl.NumberFormat("en-NG").format(BASE_SPENDING_LIMIT_NAIRA)}`,

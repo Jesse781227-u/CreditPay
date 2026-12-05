@@ -141,7 +141,7 @@ export function createApp(deps: Deps): Hono<AppEnv> {
         id: "/",
         name: "CreditPay",
         short_name: "CreditPay",
-        description: "An expense wallet for salaried workers: buy everyday essentials now from approved vendors and pay later, within 30 days.",
+        description: "Your everyday purchases, covered beyond payday.",
         start_url: startUrl,
         scope: "/",
         display: "standalone",
