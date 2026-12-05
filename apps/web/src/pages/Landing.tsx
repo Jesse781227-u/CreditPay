@@ -7,7 +7,7 @@ import { onLink } from "../router";
 import { Logo, LogoMark } from "../brand/Logo";
 import { Icon as Glyph, LaurelArt, Medal } from "../icons";
 import { reducedMotion, useReveal } from "../motion";
-import { COMPANY, ID_DATA_PROMISE, LAUNCH, REWARD, SPENDING } from "../content";
+import { COMPANY, ID_DATA_PROMISE, LAUNCH, PITCH, REWARD, SPENDING } from "../content";
 import "./landing.css";
 
 const STEPS = [
@@ -20,8 +20,8 @@ const STEPS = [
     body: "The cashier enters the amount. You check it in the app and approve with your 4-digit PIN.",
   },
   {
-    title: "Pay back after payday",
-    body: "Repay what you spent from your salary. What you owe is always in the app.",
+    title: "Pay back within 30 days",
+    body: "Repay what you spent from your salary, within 30 days. What you owe is always in the app.",
   },
 ];
 
@@ -306,8 +306,7 @@ export default function Landing() {
                 </span>
               </h1>
               <p className="l-lede">
-                Buy what you need at approved stores near you, with limits from {SPENDING.baseLimit}. Approve with your PIN at
-                the till, then pay it back after payday. Now in {LAUNCH.region}.
+                {PITCH} Limits start at {SPENDING.baseLimit}. Launching first in {LAUNCH.region}.
               </p>
               <div className="l-actions">
                 <a className="btn l-btn-light" href={cta.href} onClick={join}>

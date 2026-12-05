@@ -30,7 +30,7 @@ function useCopy() {
 }
 
 function shareMessage(member: Member) {
-  return `I just joined the CreditPay waitlist. It lets you buy what you need at approved stores in Oyo State, with limits from ${SPENDING.baseLimit}, and pay after payday. Join with my link, or enter my code ${member.referralCode} when you sign up: ${member.referralLink}`;
+  return `I just joined the CreditPay waitlist. It's an expense wallet: buy everyday essentials now from approved vendors in Oyo State and pay later, within 30 days. Limits start at ${SPENDING.baseLimit}. Join with my link, or enter my code ${member.referralCode} when you sign up: ${member.referralLink}`;
 }
 
 const number = new Intl.NumberFormat("en-NG");
