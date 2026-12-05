@@ -3,6 +3,9 @@
 // Without --remote it writes to the local wrangler D1.
 import { execFileSync } from "node:child_process";
 import { webcrypto as crypto } from "node:crypto";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const { ADMIN_EMAIL, ADMIN_NAME, ADMIN_PASSWORD, ADMIN_ROLE = "super_admin" } = process.env;
 if (!ADMIN_EMAIL || !ADMIN_NAME || !ADMIN_PASSWORD || ADMIN_PASSWORD.length < 12) {
@@ -28,8 +31,15 @@ const sql = `insert into staff_users (id, email, name, password_hash, role) valu
 
 const extra = process.argv.slice(2).filter((arg) => arg !== "--");
 const remote = extra.includes("--remote");
-execFileSync("npx", ["wrangler", "d1", "execute", "DB", remote ? "--remote" : "--local", "--command", sql, ...extra.filter((arg) => arg !== "--remote")], {
-  stdio: "inherit",
-  shell: process.platform === "win32",
-});
+// Passed as a file: on Windows the command shell splits a --command string into pieces.
+const file = join(mkdtempSync(join(tmpdir(), "creditpay-admin-")), "admin.sql");
+writeFileSync(file, sql);
+try {
+  execFileSync("npx", ["wrangler", "d1", "execute", "DB", remote ? "--remote" : "--local", "--file", file, ...extra.filter((arg) => arg !== "--remote")], {
+    stdio: "inherit",
+    shell: process.platform === "win32",
+  });
+} finally {
+  rmSync(file, { force: true });
+}
 console.log(`Staff login ready for ${ADMIN_EMAIL}.`);
