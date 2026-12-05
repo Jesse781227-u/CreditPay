@@ -33,6 +33,15 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
+      # Push notifications. Make a pair with `pnpm --filter @creditpay/waitlist vapid`.
+      # Without them the app skips the "Turn on notifications" ask; the in-app list works either way.
+      - key: VAPID_PUBLIC_KEY
+        sync: false
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      # A contact the push services can reach, e.g. mailto:you@yourdomain.
+      - key: VAPID_SUBJECT
+        sync: false
     # disk:
     #   name: waitlist-data
     #   mountPath: /var/data

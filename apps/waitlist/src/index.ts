@@ -1,3 +1,4 @@
+import { absoluteShareMeta } from "./lib/share-meta";
 import { PhotonAddressLookup } from "./integrations/address/photon";
 import { createApp } from "./app";
 import type { Config, Deps } from "./config";
@@ -27,6 +28,13 @@ export interface Env {
   VAPID_PRIVATE_KEY?: string;
   /** Optional: a self-hosted Photon server for address search. Defaults to the public one. */
   PHOTON_URL?: string;
+}
+
+/** The page with full links in its share-preview tags (see lib/share-meta.ts). */
+async function withShareMeta(response: Response, env: Env, url: URL): Promise<Response> {
+  if (!(response.headers.get("content-type") ?? "").includes("text/html")) return response;
+  const html = absoluteShareMeta(await response.text(), env.ENVIRONMENT === "local" ? url.origin : env.PUBLIC_URL);
+  return new Response(html, { status: response.status, headers: response.headers });
 }
 
 const LOCAL_SECRET = "local-only-secret-not-for-production-use";
@@ -78,8 +86,8 @@ export default {
       if (!env.ASSETS) return new Response("Not found", { status: 404 });
       const asset = await env.ASSETS.fetch(request);
       // Client-side routes (/app, /admin, ...) get the app shell.
-      if (asset.status === 404 && request.method === "GET") return env.ASSETS.fetch(new Request(new URL("/", url), request));
-      return asset;
+      if (asset.status === 404 && request.method === "GET") return withShareMeta(await env.ASSETS.fetch(new Request(new URL("/", url), request)), env, url);
+      return withShareMeta(asset, env, url);
     }
     const resolved = deps(env);
     if (!resolved) {

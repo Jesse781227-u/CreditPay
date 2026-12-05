@@ -642,3 +642,69 @@ describe("fraud checks and addresses", () => {
   });
 });
 
+
+describe("in-app notifications", () => {
+  const subscription = {
+    endpoint: "https://fcm.googleapis.com/fcm/send/ada-phone",
+    keys: { p256dh: "B".repeat(87), auth: "a".repeat(22) },
+  };
+
+  it("lists the welcome, friends who joined, and pushes to the inviter when a friend confirms", async () => {
+    const ada = await join();
+    await call("POST", "/waitlist/me/push", ada.token, subscription);
+    let list = (await call("GET", "/waitlist/me/notifications", ada.token)).body.data;
+    expect(list.map((item: { kind: string }) => item.kind)).toEqual(["welcome"]);
+    expect(list[0].body).toContain(ada.member.userId);
+
+    await join({ fullName: "Ben Eze", email: "ben@example.ng", phone: "08055554444", referralCode: ada.member.referralCode });
+    expect(ctx.push.sent).toHaveLength(0);
+    await call("POST", "/waitlist/link", undefined, { token: linkToken(ctx.email.sent.at(-1)!.text) });
+
+    expect(ctx.push.sent).toHaveLength(1);
+    expect(ctx.push.sent[0]).toMatchObject({ notice: { title: expect.stringMatching(/moved up/), url: "/app?inbox=1" } });
+    list = (await call("GET", "/waitlist/me/notifications", ada.token)).body.data;
+    expect(list.map((item: { kind: string }) => item.kind).sort()).toEqual(["friend_confirmed", "friend_joined", "welcome"]);
+    // The inviter isn't told who joined.
+    expect(JSON.stringify(list)).not.toContain("Ben");
+  });
+
+  it("is only for the signed-in member", async () => {
+    expect((await call("GET", "/waitlist/me/notifications")).status).toBe(401);
+  });
+});
+
+describe("address suggestions", () => {
+  it("answers well-known areas from the built-in list, with or without a street", async () => {
+    const { gazetteerSearch } = await import("../src/integrations/address/gazetteer");
+    expect(gazetteerSearch("magodo")[0]).toEqual({ label: "Magodo, Kosofe, Lagos", area: "Magodo", city: "Kosofe", state: "Lagos" });
+    expect(gazetteerSearch("Wuse 2")[0]?.area).toBe("Wuse 2");
+    expect(gazetteerSearch("27 Allen Avenue, Ikeja")[0]?.label).toBe("Allen Avenue, Ikeja, Lagos");
+    expect(gazetteerSearch("gra benin")[0]?.city).toBe("Benin City");
+    expect(gazetteerSearch("zzzz")).toEqual([]);
+    const quick = await call("GET", "/waitlist/address?q=festac&quick=1");
+    expect(quick.body.data[0].area).toBe("Festac Town");
+  });
+
+  it("keeps a town or district's own name as the area", async () => {
+    const { toSuggestions } = await import("../src/integrations/address/photon");
+    expect(toSuggestions([{ type: "county", name: "Surulere", state: "Lagos" }])[0]).toMatchObject({ area: "Surulere", city: "Lagos", state: "Lagos" });
+    expect(toSuggestions([{ type: "city", name: "Festac", county: "Amuwo Odofin", state: "Lagos" }])[0]).toMatchObject({
+      area: "Festac",
+      city: "Amuwo Odofin",
+    });
+    expect(toSuggestions([{ type: "street", name: "Allen Avenue", district: "Oregun", city: "Ikeja", state: "Lagos" }])[0]).toMatchObject({
+      label: "Allen Avenue, Oregun, Ikeja, Lagos",
+      area: "Oregun",
+    });
+  });
+});
+
+describe("share previews", () => {
+  it("makes the preview image a full link, which WhatsApp needs", async () => {
+    const { absoluteShareMeta } = await import("../src/lib/share-meta");
+    const html = '<meta property="og:image" content="/og.jpg" /><meta name="twitter:image" content="/og.jpg" /><meta property="og:title" content="/x" />';
+    expect(absoluteShareMeta(html, "https://creditpay.test/")).toBe(
+      '<meta property="og:image" content="https://creditpay.test/og.jpg" /><meta name="twitter:image" content="https://creditpay.test/og.jpg" /><meta property="og:title" content="/x" />',
+    );
+  });
+});

@@ -885,3 +885,176 @@
   height: 22px;
   accent-color: var(--brand);
 }
+
+/* Notifications: the bell in the hero, the list, and the ask after joining */
+
+.m-hero-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.n-bell {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink);
+  backdrop-filter: blur(6px);
+}
+
+.n-badge {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  border: 2px solid var(--brand-soft);
+  background: var(--error);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.n-list {
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+}
+
+.n-item {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 16px;
+  animation: n-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.n-item.is-new {
+  background: var(--brand-soft);
+}
+
+.n-item div {
+  display: grid;
+  gap: 2px;
+}
+
+.n-item strong {
+  font-size: 17px;
+}
+
+.n-item span:not(.n-item-icon) {
+  color: var(--muted);
+}
+
+.n-item time {
+  color: var(--hint);
+  font-size: 14px;
+}
+
+.n-item-icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--wash);
+  color: var(--brand-ink);
+}
+
+.n-friend_confirmed,
+.n-announcement {
+  background: var(--brand);
+  color: var(--ink);
+}
+
+.n-prompt {
+  text-align: center;
+}
+
+.n-prompt h2 {
+  padding: 0 40px;
+}
+
+.n-prompt-icon {
+  width: 64px;
+  height: 64px;
+  margin: 6px auto 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: var(--brand-soft);
+  color: var(--brand-ink);
+  animation: n-ring 1.2s ease-in-out 0.3s 2;
+}
+
+.n-prompt .install-lede {
+  margin-bottom: 8px;
+}
+
+.n-prompt-list {
+  margin: 0 auto 22px;
+  padding: 0;
+  max-width: 300px;
+  list-style: none;
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+
+.n-prompt-list li {
+  position: relative;
+  padding-left: 28px;
+}
+
+.n-prompt-list li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0.45em;
+  width: 12px;
+  height: 7px;
+  border-left: 2.5px solid var(--ok);
+  border-bottom: 2.5px solid var(--ok);
+  transform: rotate(-45deg);
+}
+
+.n-prompt-later {
+  margin-top: 8px;
+  background: transparent;
+  color: var(--muted);
+  box-shadow: none;
+}
+
+@keyframes n-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes n-ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(8deg); }
+  60% { transform: rotate(-4deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .n-item,
+  .n-prompt-icon {
+    animation: none;
+  }
+}

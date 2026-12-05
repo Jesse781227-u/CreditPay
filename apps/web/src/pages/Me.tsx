@@ -7,6 +7,7 @@ import { burst, CountUp } from "../motion";
 import { enablePush, hasPushOnThisDevice, pushSupport } from "../push";
 import { navigate, onLink } from "../router";
 import { Shell, Spinner } from "../ui";
+import { InboxButton, InboxSheet, NotifyPrompt, shouldAskForNotifications, useInbox } from "./Notifications";
 import "./member.css";
 
 /** Copies text, falling back to selecting a field for older browsers. Bursts from the element. */
@@ -34,15 +35,18 @@ function shareMessage(member: Member) {
 
 const number = new Intl.NumberFormat("en-NG");
 
-function Hero({ member }: { member: Member }) {
+function Hero({ member, bell }: { member: Member; bell: React.ReactNode }) {
   return (
     <header className="m-hero">
       <div className="m-hero-top">
         <a href="/" onClick={onLink} aria-label="CreditPay home">
           <Logo height={22} tone="brand" />
         </a>
-        <span className="m-id-chip">
-          <Icon name="user" size={14} /> {member.userId}
+        <span className="m-hero-actions">
+          <span className="m-id-chip">
+            <Icon name="user" size={14} /> {member.userId}
+          </span>
+          {bell}
         </span>
       </div>
       <p className="m-hero-eyebrow">You're on the list, {member.firstName}</p>
@@ -303,6 +307,22 @@ export default function Me() {
     return params.has("welcome") ? "welcome" : params.has("confirmed") ? "confirmed" : "";
   });
 
+  const [asking, setAsking] = useState(false);
+  const [inboxOpen, setInboxOpen] = useState(() => new URLSearchParams(location.search).has("inbox"));
+  const inbox = useInbox(Boolean(member));
+
+  // Straight after joining, once the celebration has landed: ask to turn on notifications.
+  const welcomed = celebrate === "welcome" && Boolean(member);
+  useEffect(() => {
+    if (!welcomed) return;
+    let live = true;
+    const timer = setTimeout(() => void shouldAskForNotifications().then((ask) => live && setAsking(ask)), 1400);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [welcomed]);
+
   const load = useCallback(async () => {
     const params = new URLSearchParams(location.search);
     const link = params.get("link");
@@ -412,7 +432,38 @@ export default function Me() {
 
   return (
     <div className="m-page">
-      <Hero member={member} />
+      <Hero
+        member={member}
+        bell={
+          <InboxButton
+            unread={inbox.unread}
+            onOpen={() => {
+              inbox.refresh();
+              setInboxOpen(true);
+            }}
+          />
+        }
+      />
+      {asking && (
+        <NotifyPrompt
+          onDone={(next) => {
+            setAsking(false);
+            if (next) setMember(next);
+            inbox.refresh();
+          }}
+        />
+      )}
+      {inboxOpen && (
+        <InboxSheet
+          items={inbox.items}
+          seen={inbox.seen}
+          onClose={() => {
+            setInboxOpen(false);
+            inbox.markSeen();
+            if (location.search.includes("inbox")) history.replaceState(null, "", "/app");
+          }}
+        />
+      )}
       <main className="m-body">
         {celebrate && <Celebrate kind={celebrate} member={member} />}
         {!member.emailVerified && <ConfirmEmail member={member} />}

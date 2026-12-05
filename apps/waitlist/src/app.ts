@@ -20,6 +20,8 @@ import {
 import type { AppEnv, Deps } from "./config";
 import { cancelCampaign, createCampaign, listCampaigns } from "./services/campaigns";
 import { verifyDevice } from "./lib/device";
+import { gazetteerSearch } from "./integrations/address/gazetteer";
+import { memberNotifications } from "./services/inbox";
 import { waitlistCsv, waitlistSummary } from "./services/report";
 import { staffForToken, staffLogin, staffLogout } from "./services/staff";
 import {
@@ -160,6 +162,8 @@ export function createApp(deps: Deps): Hono<AppEnv> {
     const q = (c.req.query("q") ?? "").trim().replace(/\s+/g, " ");
     if (q.length < 3 || q.length > 120) return c.json({ data: [] });
     c.header("Cache-Control", "private, max-age=3600");
+    // quick=1: only the built-in list of well-known areas, answered at once while the full search runs.
+    if (c.req.query("quick") === "1") return c.json({ data: gazetteerSearch(q) });
     return c.json({ data: await deps.address.search(q) });
   });
 
@@ -237,6 +241,8 @@ export function createApp(deps: Deps): Hono<AppEnv> {
     const view = await savePushSubscription(deps, await member(c), c.req.valid("json"), c.req.header("user-agent") ?? null);
     return c.json({ data: view });
   });
+
+  app.get("/waitlist/me/notifications", async (c) => c.json({ data: await memberNotifications(deps, await member(c)) }));
 
   app.post("/waitlist/me/push/remove", valid(z.object({ endpoint: z.string().url().max(1000) })), async (c) => {
     await removePushSubscription(deps, await member(c), c.req.valid("json").endpoint);

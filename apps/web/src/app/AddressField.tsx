@@ -33,16 +33,29 @@ export function AddressField({ value, picked, error, onType, onPick, onBlur }: P
     const ticket = ++latest.current;
     setSearching(true);
     const timer = setTimeout(() => {
+      // Well-known areas come back at once; the full map search replaces them when it lands.
+      let full = false;
+      let quick: AddressSuggestion[] = [];
+      void waitlist
+        .addressSearch(query, true)
+        .then((found) => {
+          if (ticket !== latest.current || full || found.length === 0) return;
+          quick = found;
+          setResults(found);
+          setActive(-1);
+        })
+        .catch(() => undefined);
       void waitlist
         .addressSearch(query)
         .then((found) => {
           if (ticket !== latest.current) return;
-          setResults(found);
+          full = true;
+          setResults(found.length > 0 ? found : quick);
           setActive(-1);
         })
-        .catch(() => ticket === latest.current && setResults([]))
+        .catch(() => ticket === latest.current && setResults(quick))
         .finally(() => ticket === latest.current && setSearching(false));
-    }, 250);
+    }, 200);
     return () => clearTimeout(timer);
   }, [value, picked]);
 
@@ -116,9 +129,9 @@ export function AddressField({ value, picked, error, onType, onPick, onBlur }: P
               {result.label}
             </li>
           ))}
-          {!searching && results.length === 0 && (
+          {results.length === 0 && (
             <li className="a-suggestions-empty" role="presentation">
-              No match yet. Keep typing, or write it as Area, City, State.
+              {searching ? "Searching…" : "No match yet. Try just your area and city, e.g. Bodija, Ibadan."}
             </li>
           )}
           <li className="a-suggestions-credit" role="presentation">

@@ -87,6 +87,16 @@ export async function call<T>(method: string, path: string, body?: unknown, toke
   return json.data;
 }
 
+/** One entry in the in-app notifications list. */
+export interface InboxItem {
+  id: string;
+  kind: "welcome" | "confirmed" | "friend_joined" | "friend_confirmed" | "announcement";
+  title: string;
+  body: string;
+  /** ISO time */
+  at: string;
+}
+
 export interface Member {
   /** e.g. CP-7Q4K-2M. Random. */
   userId: string;
@@ -163,7 +173,8 @@ const me = () => memberToken.get();
 export const waitlist = {
   config: () => call<{ vapidPublicKey: string | null }>("GET", "/waitlist/config"),
   leaderboard: () => call<LeaderboardData>("GET", "/waitlist/me/leaderboard", undefined, me()),
-  addressSearch: (q: string) => call<AddressSuggestion[]>("GET", `/waitlist/address?q=${encodeURIComponent(q)}`),
+  addressSearch: (q: string, quick = false) =>
+    call<AddressSuggestion[]>("GET", `/waitlist/address?q=${encodeURIComponent(q)}${quick ? "&quick=1" : ""}`),
   count: () => call<{ count: number | null }>("GET", "/waitlist/count"),
   referrer: (code: string) => call<{ firstName: string | null }>("GET", `/waitlist/referrer/${encodeURIComponent(code)}`),
   async join(input: JoinInput) {
@@ -189,6 +200,7 @@ export const waitlist = {
   sendCode: () => call<Member>("POST", "/waitlist/me/phone/send", undefined, me()),
   verifyCode: (code: string) => call<Member>("POST", "/waitlist/me/phone/verify", { code }, me()),
   savePush: (subscription: PushSubscriptionJSON) => call<Member>("POST", "/waitlist/me/push", subscription, me()),
+  notifications: () => call<InboxItem[]>("GET", "/waitlist/me/notifications", undefined, me()),
   async signOut() {
     await call("POST", "/waitlist/me/signout", undefined, me()).catch(() => undefined);
     memberToken.clear();

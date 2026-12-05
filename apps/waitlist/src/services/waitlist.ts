@@ -13,6 +13,7 @@ import { chunks } from "../db/client";
 import { pushSubscriptions, waitlistMembers, waitlistSessions } from "../db/schema";
 import { hmacSha256Hex, randomBytes, sha256Hex, timingSafeEqual } from "../lib/crypto";
 import { deviceLabel } from "../lib/device";
+import { notifyReferrerOfConfirmation } from "./inbox";
 import { signInEmail, welcomeEmail, type Recipient } from "./messages";
 
 export type Member = typeof waitlistMembers.$inferSelect;
@@ -425,6 +426,8 @@ export async function redeemLink(deps: Deps, token: string, deviceKey: string | 
       .set({ emailVerifiedAt: now(deps) })
       .where(eq(waitlistMembers.id, member.id))
       .returning();
+    // Their inviter just moved up the line: tell them on their phone.
+    await notifyReferrerOfConfirmation(deps, current);
   }
 
   if (!deviceKey) return { signedIn: false, emailVerified: true, reason: "other_device" };

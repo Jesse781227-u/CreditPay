@@ -12,6 +12,7 @@ import { ResendEmailProvider } from "../src/integrations/email/resend";
 import { MockPushSender, WebPushSender } from "../src/integrations/push/sender";
 import { MockSmsProvider } from "../src/integrations/sms/mock";
 import { hashPassword } from "../src/lib/crypto";
+import { absoluteShareMeta } from "../src/lib/share-meta";
 import { dispatchNotifications } from "../src/services/campaigns";
 import { migrate, sqliteD1 } from "./sqlite-d1";
 
@@ -100,7 +101,9 @@ createServer(async (req, res) => {
       res.writeHead(404).end("Run `pnpm --filter @creditpay/web build`, or open the Vite dev server instead.");
       return;
     }
-    res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream" }).end(readFileSync(file));
+    const type = TYPES[extname(file)] ?? "application/octet-stream";
+    const body = extname(file) === ".html" ? absoluteShareMeta(readFileSync(file, "utf8"), publicUrl) : readFileSync(file);
+    res.writeHead(200, { "content-type": type }).end(body);
     return;
   }
   const chunks: Buffer[] = [];
