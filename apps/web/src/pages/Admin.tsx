@@ -833,7 +833,7 @@ export default function Admin() {
           <Dialog title="Export the member list?" onClose={() => setExporting(false)}>
             <p className="dialog-lede">
               The file holds personal data for <strong>{number.format(summary.totals.members)}</strong>{" "}
-              {summary.totals.members === 1 ? "member" : "members"}: names, phone numbers, emails, areas and salary ranges. Keep it
+              {summary.totals.members === 1 ? "member" : "members"}: names, phone numbers, emails, areas and income ranges. Keep it
               on a work device, share it only with people who need it, and delete it when you're done. This export is logged
               with your name.
             </p>
@@ -880,9 +880,9 @@ export default function Admin() {
                 </Card>
 
                 <div className="adm-grid">
-                  <Card title="Monthly salary">
+                  <Card title="Monthly income">
                     <BarList
-                      label="Members by salary range"
+                      label="Members by income range"
                       rows={[...SALARY_RANGES, { value: "unknown", label: "Not asked (joined before the question)" }]
                         .map((range) => ({
                           label: range.label,
@@ -1193,7 +1193,7 @@ function Members({ token, canRelease, onSignOut }: { token: string; canRelease: 
                 <th>Member</th>
                 <th>Phone</th>
                 <th>Location</th>
-                <th>Salary</th>
+                <th>Income</th>
                 <th className="num">Invited</th>
                 <th>Joined</th>
                 <th>Device</th>

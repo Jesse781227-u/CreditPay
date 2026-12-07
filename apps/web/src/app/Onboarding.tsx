@@ -185,7 +185,7 @@ function DetailsScreen({ onBack, onDone }: { onBack: () => void; onDone: () => v
       form.referralCode.trim() === "" || REFERRAL_CODE_PATTERN.test(form.referralCode.trim().toUpperCase())
         ? null
         : "Referral codes are 7 letters and numbers.",
-    salaryRange: salaryRange ? null : "Choose your monthly take-home pay.",
+    salaryRange: salaryRange ? null : "Choose your usual monthly income.",
     accepted: accepted ? null : "Please tick this box to join.",
   };
   const shown = (key: keyof Problems) =>
@@ -309,8 +309,8 @@ function DetailsScreen({ onBack, onDone }: { onBack: () => void; onDone: () => v
         onBlur={() => setTouched({ ...touched, address: true })}
       />
       <SelectField
-        label="Monthly Salary"
-        placeholder="Choose your take-home pay"
+        label="Monthly Income"
+        placeholder="Choose your usual monthly income"
         options={SALARY_RANGES}
         value={salaryRange}
         onChange={setSalaryRange}

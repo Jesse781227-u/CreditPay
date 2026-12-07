@@ -1,4 +1,4 @@
-import { BASE_SPENDING_LIMIT_NAIRA, LAUNCH_AREA_NAME, LAUNCH_DATE_LABEL, PLACES_PER_INVITE } from "@creditpay/shared";
+import { BASE_SPENDING_LIMIT_NAIRA, LAUNCH_AREA_NAME, LAUNCH_DATE_LABEL, MAX_SPENDING_LIMIT_NAIRA, PLACES_PER_INVITE } from "@creditpay/shared";
 
 /**
  * Facts and promises shown on the site, kept in one file so legal and compliance can review them together.
@@ -20,9 +20,14 @@ export const COMPANY = {
   privacyUrl: "",
 };
 
-/** Every approved member starts here. */
+const naira = (amount: number) => `₦${new Intl.NumberFormat("en-NG").format(amount)}`;
+
+/** Spending limits: every approved member gets one in this range. */
 export const SPENDING = {
-  baseLimit: `₦${new Intl.NumberFormat("en-NG").format(BASE_SPENDING_LIMIT_NAIRA)}`,
+  baseLimit: naira(BASE_SPENDING_LIMIT_NAIRA),
+  maxLimit: naira(MAX_SPENDING_LIMIT_NAIRA),
+  /** "₦40,000 to ₦150,000" */
+  range: `${naira(BASE_SPENDING_LIMIT_NAIRA)} to ${naira(MAX_SPENDING_LIMIT_NAIRA)}`,
 };
 
 export const LAUNCH = {

@@ -94,8 +94,9 @@ export const LAUNCH_AREA_NAME = "Oyo State";
 export const OUTSIDE_LAUNCH_AREA_ERROR = `CreditPay is starting in ${LAUNCH_AREA_NAME} only for now. We'll open in other states later.`;
 export const inLaunchArea = (state: string): boolean => (LAUNCH_STATES as readonly string[]).includes(state);
 
-/** Every approved member starts with this spending limit, in naira. */
+/** Spending limits run from this base up to the maximum, in naira. */
 export const BASE_SPENDING_LIMIT_NAIRA = 40_000;
+export const MAX_SPENDING_LIMIT_NAIRA = 150_000;
 
 export const ADDRESS_FORMAT_ERROR = "Enter your area, city and state, e.g. Bodija, Ibadan, Oyo State.";
 export const ADDRESS_STATE_ERROR = "We couldn't find that state. End with your state, e.g. Oyo State.";
@@ -138,7 +139,7 @@ export const homeAddressSchema = z
     return { full: `${parsed.area}, ${parsed.city}, ${parsed.state}`, ...parsed };
   });
 
-/** Monthly take-home pay, in naira. Sizes spending limits by area before launch. */
+/** Usual monthly income (salary or other), in naira. Sizes spending limits by area before launch. */
 export const SALARY_RANGES = [
   { value: "under_100k", label: "Under ₦100,000" },
   { value: "100k_250k", label: "₦100,000 – ₦249,999" },

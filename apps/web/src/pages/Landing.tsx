@@ -13,15 +13,15 @@ import "./landing.css";
 const STEPS = [
   {
     title: "Get your spending limit",
-    body: `Sign up with your BVN, NIN and job details. We review them and give you a spending limit, starting at ${SPENDING.baseLimit}.`,
+    body: `Sign up with your BVN, NIN and income details. We review them and give you a spending limit from ${SPENDING.range}.`,
   },
   {
     title: "Shop at a CreditPay approved store",
     body: "The cashier enters the amount. You check it in the app and approve with your 4-digit PIN.",
   },
   {
-    title: "Pay back after payday",
-    body: "Repay what you spent from your salary. What you owe is always in the app.",
+    title: "Pay back when you're paid",
+    body: "Repay what you spent from your salary or other income. What you owe is always in the app.",
   },
 ];
 
@@ -49,8 +49,11 @@ const REASONS = [
 ] as const;
 
 const FAQ = [
-  { q: "Who can use CreditPay?", a: `Salaried workers living in ${LAUNCH.region}. We're starting there and will open in other states later.` },
-  { q: "How much can I spend?", a: `Spending limits start at ${SPENDING.baseLimit}.` },
+  {
+    q: "Who can use CreditPay?",
+    a: `Anyone living in ${LAUNCH.region} with a steady income. That includes salaried workers, and people paid at irregular times, like traders, artisans and freelancers. We're starting in ${LAUNCH.region} and will open in other states later.`,
+  },
+  { q: "How much can I spend?", a: `Spending limits run from ${SPENDING.range}. We set yours when you sign up fully.` },
   {
     q: "When does it launch?",
     a: `${LAUNCH.date}, in ${LAUNCH.region} first. We'll let you know on launch day.`,
@@ -304,8 +307,8 @@ export default function Landing() {
                 </span>
               </h1>
               <p className="l-lede">
-                Buy what you need at approved stores near you, with limits from {SPENDING.baseLimit}. Approve with your PIN at
-                the till, then pay it back after payday. Now in {LAUNCH.region}.
+                Buy what you need at approved stores near you, with limits from {SPENDING.range}. Approve with your PIN at
+                the till, then pay it back when you get paid. Now in {LAUNCH.region}.
               </p>
               <div className="l-actions">
                 <a className="btn l-btn-light" href={cta.href} onClick={join}>
