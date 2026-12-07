@@ -51,7 +51,7 @@ const REASONS = [
 const FAQ = [
   {
     q: "Who can use CreditPay?",
-    a: `Anyone in ${LAUNCH.region} with a steady income, whether it's a salary or money that comes in at irregular times.`,
+    a: `Anyone living in ${LAUNCH.region} with a steady income. That includes salaried workers, and people paid at irregular times, like traders, artisans and freelancers. We're starting in ${LAUNCH.region} and will open in other states later.`,
   },
   { q: "How much can I spend?", a: `Spending limits run from ${SPENDING.range}.` },
   {
