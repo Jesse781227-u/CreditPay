@@ -30,7 +30,7 @@ function useCopy() {
 }
 
 function shareMessage(member: Member) {
-  return `I just joined the CreditPay waitlist. It lets you buy what you need at approved stores in Oyo State, with limits from ${SPENDING.range}, and pay back when you get paid. Join with my link, or enter my code ${member.referralCode} when you sign up: ${member.referralLink}`;
+  return `I just joined the CreditPay waitlist. It lets you get everyday essentials now and pay when your money comes in, with limits from ${SPENDING.range}. Join with my link, or enter my code ${member.referralCode} when you sign up: ${member.referralLink}`;
 }
 
 const number = new Intl.NumberFormat("en-NG");

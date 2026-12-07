@@ -13,28 +13,28 @@ import "./landing.css";
 const STEPS = [
   {
     title: "Get your spending limit",
-    body: `Sign up with your BVN, NIN and income details. We review them and give you a spending limit from ${SPENDING.range}.`,
+    body: `Sign up and get a limit from ${SPENDING.range}.`,
   },
   {
-    title: "Shop at a CreditPay approved store",
-    body: "The cashier enters the amount. You check it in the app and approve with your 4-digit PIN.",
+    title: "Get what you need",
+    body: "Pay with CreditPay and confirm each payment with your PIN.",
   },
   {
     title: "Pay back when you're paid",
-    body: "Repay what you spent from your salary or other income. What you owe is always in the app.",
+    body: "What you owe is always in the app.",
   },
 ];
 
 const REASONS = [
   {
     icon: "store",
-    title: "Real stores near you",
-    body: "CreditPay works at physical shops. Each store's business and bank account are checked before it can take a payment.",
+    title: "Checked partners only",
+    body: "Every business you pay through CreditPay is verified first.",
   },
   {
     icon: "pin",
     title: "Every payment needs your PIN",
-    body: "Nothing is charged until you confirm the exact amount on your own phone.",
+    body: "Nothing is charged until you confirm it on your phone.",
   },
   {
     icon: "shield",
@@ -44,26 +44,25 @@ const REASONS = [
   {
     icon: "naira",
     title: "Clear costs",
-    body: "Joining is free. Before you accept a limit, you'll see the full cost in naira.",
+    body: "Joining is free. You'll see the full cost before you accept a limit.",
   },
 ] as const;
 
 const FAQ = [
   {
     q: "Who can use CreditPay?",
-    a: `Anyone living in ${LAUNCH.region} with a steady income. That includes salaried workers, and people paid at irregular times, like traders, artisans and freelancers. We're starting in ${LAUNCH.region} and will open in other states later.`,
+    a: `Anyone in ${LAUNCH.region} with a steady income, whether it's a salary or money that comes in at irregular times.`,
   },
   { q: "How much can I spend?", a: `Spending limits run from ${SPENDING.range}.` },
   {
     q: "When does it launch?",
-    a: `${LAUNCH.date}, in ${LAUNCH.region} first. We'll let you know on launch day.`,
+    a: `${LAUNCH.date}, starting in ${LAUNCH.region}.`,
   },
   { q: "Does joining check my credit?", a: "No. Checks only happen at full sign-up, with your consent." },
   { q: "Why do you need my address?", a: "We partner with stores that are active near our users." },
   { q: "What do I get for inviting friends?", a: `${REWARD.short} ${REWARD.why}` },
   { q: "Is my data safe?", a: ID_DATA_PROMISE },
-  { q: "Can I shop online with it?", a: "No. It works in approved stores only." },
-  { q: "What does it cost?", a: "Joining is free. You'll see the full interest details before you accept a limit." },
+  { q: "What does it cost?", a: "Joining is free. You'll see the full cost before you accept a limit." },
 ];
 
 function Icon({ name }: { name: "store" | "pin" | "shield" | "naira" }) {
@@ -307,8 +306,8 @@ export default function Landing() {
                 </span>
               </h1>
               <p className="l-lede">
-                Buy what you need at approved stores near you, with limits from {SPENDING.range}. Approve with your PIN at
-                the till, then pay it back when you get paid. Now in {LAUNCH.region}.
+                Get your everyday essentials now and pay when your money comes in. Limits from {SPENDING.range}, now in{" "}
+                {LAUNCH.region}.
               </p>
               <div className="l-actions">
                 <a className="btn l-btn-light" href={cta.href} onClick={join}>
@@ -350,7 +349,7 @@ export default function Landing() {
           <p className="l-kicker" data-reveal>
             How it works
           </p>
-          <h2 data-reveal>Three steps from shelf to payday</h2>
+          <h2 data-reveal>Three simple steps</h2>
           <ol className="l-steps">
             {STEPS.map((step, index) => (
               <li key={step.title} className="l-step press" data-reveal style={{ "--i": index } as CSSProperties}>

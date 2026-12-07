@@ -106,7 +106,7 @@ function Intro({ onNext }: { onNext: () => void }) {
       <h1>Your everyday purchases, covered beyond payday.</h1>
       <p className="a-intro-lede">
         {referrer
-          ? `${referrer} invited you. CreditPay is starting in ${LAUNCH_AREA_NAME}. Join the waitlist so we bring partner stores to your area first.`
+          ? `${referrer} invited you. CreditPay is starting in ${LAUNCH_AREA_NAME}. Join the waitlist so CreditPay opens in your area first.`
           : `CreditPay is starting in ${LAUNCH_AREA_NAME}. Join the waitlist: we open first in the areas where the most people join.`}
       </p>
       <img className="a-intro-art" src={hero} alt="" width={328} height={328} />

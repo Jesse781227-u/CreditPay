@@ -53,4 +53,4 @@ export const REWARD = {
  * TODO(compliance): confirm this before launch. It must match what the identity check actually stores.
  */
 export const ID_DATA_PROMISE =
-  "We use your BVN and NIN only to confirm it's you. They're encrypted and never shown in the app or to stores.";
+  "We use your BVN and NIN only to confirm it's you. They're encrypted and never shown in the app.";
