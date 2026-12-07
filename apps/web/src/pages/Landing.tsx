@@ -306,7 +306,7 @@ export default function Landing() {
                 </span>
               </h1>
               <p className="l-lede">
-                Get your everyday essentials now and pay when your money comes in. Limits from {SPENDING.range}, now in{" "}
+                Buy your everyday essentials now and pay when your money comes in. Spending limits from {SPENDING.range}, now in{" "}
                 {LAUNCH.region}.
               </p>
               <div className="l-actions">
