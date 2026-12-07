@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react";
-import { CUSTOM_BODY_MAX, CUSTOM_TITLE_MAX, SALARY_RANGES } from "@creditpay/shared";
+import { CUSTOM_BODY_MAX, CUSTOM_TITLE_MAX, LAUNCH_DATE, SALARY_RANGES } from "@creditpay/shared";
 import { ApiError, call, staffToken } from "../api";
 import { Logo, LogoMark } from "../brand/Logo";
 import { navigate, onLink, usePath } from "../router";
@@ -292,11 +292,8 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
   const [timing, setTiming] = useState<"now" | "later">("now");
   const [sendLater, setSendLater] = useState(() => `${toWatInput(new Date(Date.now() + 24 * 60 * 60 * 1000)).slice(0, 10)}T09:00`);
   const audience: Campaign["audience"] = "all";
-  const [launch, setLaunch] = useState(() => {
-    // Four days out, 09:00 Lagos time.
-    const date = new Date(Date.now() + 4 * 24 * 60 * 60 * 1000);
-    return `${toWatInput(date).slice(0, 10)}T09:00`;
-  });
+  // Launch day, 09:00 Lagos time.
+  const [launch, setLaunch] = useState(`${LAUNCH_DATE}T09:00`);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   // The decision being confirmed: what goes out, to how many, and when.
@@ -320,14 +317,14 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
   const launchAt = fromWat(launch);
   const laterAt = fromWat(sendLater);
   const validLaunch = custom ? timing === "now" || !Number.isNaN(laterAt.getTime()) : !Number.isNaN(launchAt.getTime());
-  // The 48-hour message goes out 48 hours before launch; the launch message at launch; a custom one when chosen.
+  // The launch message goes out at launch; a custom one when chosen.
   const sendAt = !validLaunch
     ? null
     : custom
       ? timing === "now"
         ? new Date()
         : laterAt
-      : new Date(launchAt.getTime() - (template === "verify_reminder" ? 48 * 60 * 60 * 1000 : 0));
+      : launchAt;
   const sendAtPassed = sendAt !== null && (custom ? timing === "now" || sendAt.getTime() <= Date.now() : sendAt.getTime() <= Date.now());
   const wordsReady = !custom || (title.trim().length > 0 && body.trim().length > 0);
 
@@ -399,7 +396,7 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
         <div className="composer">
         <form className="campaign-form" onSubmit={(event) => event.preventDefault()}>
           <div className="segmented" role="radiogroup" aria-label="Message">
-            {(["custom", "verify_reminder", "launch_day"] as const).map((value) => (
+            {(["custom", "launch_day"] as const).map((value) => (
               <button
                 key={value}
                 type="button"
@@ -478,7 +475,6 @@ function Campaigns({ token, canNotify, onSignOut }: { token: string; canNotify: 
                   ) : (
                     <>
                       Sends: <strong>{when(sendAt.toISOString())}</strong>
-                      {template === "verify_reminder" && " (48 hours before launch)"}
                     </>
                   )}
                 </>
@@ -1005,7 +1001,7 @@ const VIEWS = [
     path: "/admin/notifications",
     label: "Notifications",
     title: "Notifications",
-    lede: "Write a message to everyone on the list, or schedule the launch messages. All times are Lagos time (WAT).",
+    lede: "Write a message to everyone on the list, or schedule the launch-day message. All times are Lagos time (WAT).",
     icon: icon("M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0"),
   },
   {

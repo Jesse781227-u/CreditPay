@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, memberToken, waitlist, type LeaderboardData, type Member } from "../api";
 import { Logo, LogoLoader } from "../brand/Logo";
 import { Icon, WhatsAppIcon } from "../icons";
-import { COMPANY, REWARD, SPENDING } from "../content";
+import { COMPANY, LAUNCH, REWARD, SPENDING } from "../content";
 import { burst, CountUp } from "../motion";
 import { enablePush, hasPushOnThisDevice, pushSupport } from "../push";
 import { navigate, onLink } from "../router";
@@ -443,7 +443,7 @@ export default function Me() {
           </span>
           <div>
             <h2>Launch alerts</h2>
-            <p className="m-note">We'll email you 48 hours before launch and on launch day. Turn on alerts to get a notification on this phone too.</p>
+            <p className="m-note">CreditPay launches on {LAUNCH.date}. Turn on alerts and we'll let you know on this phone the day it opens.</p>
             <AlertsStep member={member} onChange={setMember} />
           </div>
         </section>

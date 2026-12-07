@@ -34,7 +34,12 @@
     //   INTERNAL_SERVICE_SECRET (32+ chars), RESEND_API_KEY, VAPID_PRIVATE_KEY, TERMII_API_KEY
     "production": {
       "name": "creditpay-waitlist",
-      // Served at creditpay-waitlist.creditpay.workers.dev until a custom domain is added.
+      // Served at creditpay.ng (www redirects there). workers.dev stays on so apps installed from the
+      // old address can still reach the API; its pages redirect to creditpay.ng (src/index.ts).
+      "routes": [
+        { "pattern": "creditpay.ng", "custom_domain": true },
+        { "pattern": "www.creditpay.ng", "custom_domain": true }
+      ],
       "workers_dev": true,
       "preview_urls": false,
       // The home page goes through the Worker so share-preview links become absolute and invite
@@ -50,10 +55,10 @@
       ],
       "vars": {
         "ENVIRONMENT": "production",
-        "PUBLIC_URL": "https://creditpay-waitlist.creditpay.workers.dev",
-        "EMAIL_FROM": "CreditPay <hello@REPLACE_WITH_YOUR_DOMAIN>",
-        "VAPID_SUBJECT": "https://creditpay-waitlist.creditpay.workers.dev",
-        "VAPID_PUBLIC_KEY": "BPNFi9wKELDCStUpYojPmcDZyqQP33w_37cPIzPNFDrLVHxpfbyPx8Rx7irN7_fETGBjYpZ8K2t2HFA9c8Gso0U",
+        "PUBLIC_URL": "https://creditpay.ng",
+        "EMAIL_FROM": "CreditPay <hello@creditpay.ng>",
+        "VAPID_SUBJECT": "mailto:chibimegami4@gmail.com",
+        "VAPID_PUBLIC_KEY": "BFcYJL3uJ91ikFLYmC3IVpVkK_OfcPlRIkZ6p7RmlMNL8uxLU7EB2uJIDubCkF0gMnyqpvvG3we9FIUH4Lx7tgM",
         "TERMII_SENDER_ID": "CreditPay",
         "TERMII_BASE_URL": "https://REPLACE_WITH_TERMII_BASE_URL"
       }

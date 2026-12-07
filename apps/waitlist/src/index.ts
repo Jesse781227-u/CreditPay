@@ -85,6 +85,17 @@ function deps(env: Env): Deps | null {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
+    // One address for the site: pages opened at www or the old workers.dev address move to creditpay.ng.
+    // The API answers on every host, so apps installed from the old address keep working.
+    const canonical = env.ENVIRONMENT === "local" ? null : new URL(env.PUBLIC_URL);
+    if (
+      canonical &&
+      url.host !== canonical.host &&
+      !url.pathname.startsWith("/api/") &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      return Response.redirect(`${canonical.origin}${url.pathname}${url.search}`, 301);
+    }
     if (!url.pathname.startsWith("/api/")) {
       if (!env.ASSETS) return new Response("Not found", { status: 404 });
       const asset = await env.ASSETS.fetch(request);

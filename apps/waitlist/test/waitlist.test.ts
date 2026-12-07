@@ -241,7 +241,7 @@ describe("verification", () => {
 describe("notifications", () => {
   const staffToken = ([role]: string[]) => signInStaff(ctx, role as string);
 
-  it("sends the 48-hour reminder to everyone by email and push, exactly once", async () => {
+  it("sends the launch message to everyone by email and push, exactly once", async () => {
     const ada = await join();
     await join({ fullName: "Ben Eze", email: "ben@example.ng", phone: "08055554444" });
     const cy = await join({ fullName: "Cy Udo", email: "cy@example.ng", phone: "08066665555" });
@@ -255,9 +255,11 @@ describe("notifications", () => {
     ctx.push.gone.add("https://fcm.googleapis.com/fcm/send/gone");
 
     const admin = await staffToken(["operations_admin"]);
-    const launchAt = new Date(Date.now() + 48 * 60 * 60 * 1000);
+    const launchAt = new Date();
+    // The 48-hour reminder is retired.
+    expect((await call("POST", "/admin/waitlist/campaigns", admin, { template: "verify_reminder", audience: "all", launchAt })).status).toBe(400);
     const created = await call("POST", "/admin/waitlist/campaigns", admin, {
-      template: "verify_reminder",
+      template: "launch_day",
       audience: "all",
       launchAt: launchAt.toISOString(),
     });
@@ -268,7 +270,7 @@ describe("notifications", () => {
 
     expect(ctx.email.sent.map((message) => message.to).sort()).toEqual(["ada@example.ng", "ben@example.ng", "cy@example.ng"]);
     const toAda = ctx.email.sent.find((message) => message.to === "ada@example.ng")!;
-    expect(toAda.subject).toMatch(/48 hours/);
+    expect(toAda.subject).toBe("CreditPay is live");
     expect(toAda.text).not.toMatch(/[Cc]onfirm/);
     expect(toAda.unsubscribeUrl).toMatch(/\/api\/v1\/waitlist\/unsubscribe\?m=/);
 
@@ -276,7 +278,7 @@ describe("notifications", () => {
     expect((await call("POST", "/waitlist/link", undefined, { token: linkToken(toAda.text) })).status).toBe(200);
 
     expect(ctx.push.sent).toHaveLength(1);
-    expect(ctx.push.sent[0]?.notice.title).toBe("CreditPay launches in 48 hours");
+    expect(ctx.push.sent[0]?.notice.title).toBe("CreditPay is live");
     const [goneRow] = await ctx.db
       .select()
       .from(pushSubscriptions)
@@ -299,10 +301,10 @@ describe("notifications", () => {
     const admin = await staffToken(["super_admin"]);
     const launchAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
     const later = await call("POST", "/admin/waitlist/campaigns", admin, {
-      template: "verify_reminder",
+      template: "launch_day",
       audience: "all",
       launchAt: launchAt.toISOString(),
-      sendAt: new Date(launchAt.getTime() - 48 * 60 * 60 * 1000).toISOString(),
+      sendAt: launchAt.toISOString(),
     });
     ctx.email.sent.length = 0;
     await dispatchNotifications(ctx.deps, { emails: 50, pushes: 50 });
@@ -714,8 +716,8 @@ describe("admin safety", () => {
     expect(entry).toMatchObject({ action: "export", details: { rows: 1 } });
 
     const launchAt = new Date(Date.now() + 96 * 60 * 60 * 1000).toISOString();
-    const preview = (await call("GET", `/admin/waitlist/campaigns/preview?template=verify_reminder&launchAt=${encodeURIComponent(launchAt)}`, admin)).body.data;
-    expect(preview).toMatchObject({ members: 1, email: { recipients: 1, subject: expect.stringMatching(/48 hours/) }, push: { recipients: 0 } });
+    const preview = (await call("GET", `/admin/waitlist/campaigns/preview?template=launch_day&launchAt=${encodeURIComponent(launchAt)}`, admin)).body.data;
+    expect(preview).toMatchObject({ members: 1, email: { recipients: 1, subject: "CreditPay is live" }, push: { recipients: 0 } });
 
     // A live site with no email service: email is "off" in the preview and gets no delivery rows.
     const prod = buildApp({ ...ctx.deps, config: { ...ctx.deps.config, environment: "production" } });

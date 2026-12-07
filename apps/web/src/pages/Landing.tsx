@@ -53,7 +53,7 @@ const FAQ = [
   { q: "How much can I spend?", a: `Spending limits start at ${SPENDING.baseLimit}.` },
   {
     q: "When does it launch?",
-    a: LAUNCH.month ? `${LAUNCH.month}. We'll email you 48 hours before.` : "We'll email you 48 hours before we open.",
+    a: `${LAUNCH.date}, in ${LAUNCH.region} first. We'll let you know on launch day.`,
   },
   { q: "Does joining check my credit?", a: "No. Checks only happen at full sign-up, with your consent." },
   { q: "Why do you need my address?", a: "We open partner stores where most members live." },
@@ -294,7 +294,9 @@ export default function Landing() {
                   <span aria-hidden="true">👋</span> {referrer} invited you
                 </p>
               ) : (
-                <p className="l-chip">Launching first in {LAUNCH.region}</p>
+                <p className="l-chip">
+                  Launching {LAUNCH.date} in {LAUNCH.region}
+                </p>
               )}
               <h1>
                 Your everyday purchases, covered{" "}

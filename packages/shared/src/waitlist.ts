@@ -216,7 +216,14 @@ export const pushSubscriptionSchema = z.object({
   }),
 });
 
+/** Every message kind ever sent. verify_reminder (48 hours before launch) is retired: kept so old rows still read. */
 export const CAMPAIGN_TEMPLATES = ["verify_reminder", "launch_day", "custom"] as const;
+/** What staff can create now. */
+export const NEW_CAMPAIGN_TEMPLATES = ["launch_day", "custom"] as const;
+
+/** Launch day, Lagos time. */
+export const LAUNCH_DATE = "2027-02-01";
+export const LAUNCH_DATE_LABEL = "1 February 2027";
 export type CampaignTemplate = (typeof CAMPAIGN_TEMPLATES)[number];
 
 /** Push titles are cut off past about 50 characters on most phones; bodies past about 180. */
@@ -225,7 +232,7 @@ export const CUSTOM_BODY_MAX = 240;
 
 export const createCampaignSchema = z
   .object({
-    template: z.enum(CAMPAIGN_TEMPLATES),
+    template: z.enum(NEW_CAMPAIGN_TEMPLATES),
     audience: z.literal("all").default("all"),
     /** The launch date the fixed messages mention. Not used by a custom message. */
     launchAt: z.coerce.date().optional(),

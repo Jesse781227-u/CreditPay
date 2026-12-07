@@ -30,6 +30,12 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
   return Uint8Array.from(binary, (char) => char.charCodeAt(0));
 }
 
+function sameKey(current: ArrayBuffer | null, wanted: Uint8Array): boolean {
+  if (!current) return false;
+  const bytes = new Uint8Array(current);
+  return bytes.length === wanted.length && bytes.every((byte, index) => byte === wanted[index]);
+}
+
 /** Asks for permission, subscribes this device and saves it. Must run from a tap. */
 export async function enablePush(): Promise<Member> {
   const { vapidPublicKey } = await waitlist.config();
@@ -38,9 +44,14 @@ export async function enablePush(): Promise<Member> {
   if (permission !== "granted") throw new Error("Notifications are blocked. You can allow them in your browser settings.");
   const registration = await navigator.serviceWorker.register("/sw.js");
   await navigator.serviceWorker.ready;
-  const subscription =
-    (await registration.pushManager.getSubscription()) ??
-    (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidPublicKey) }));
+  const key = keyBytes(vapidPublicKey);
+  let subscription = await registration.pushManager.getSubscription();
+  // A subscription made under an older server key can't receive pushes any more: replace it.
+  if (subscription && !sameKey(subscription.options.applicationServerKey, key)) {
+    await subscription.unsubscribe();
+    subscription = null;
+  }
+  subscription ??= await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   return waitlist.savePush(subscription.toJSON());
 }
 
