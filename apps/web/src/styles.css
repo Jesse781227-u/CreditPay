@@ -1239,6 +1239,24 @@ button {
   max-width: 360px;
 }
 
+/* Fingerprint sign-in comes first on the sign-in page; the email and pasted-link options follow. */
+.signin-passkey {
+  margin-bottom: 8px;
+}
+
+.signin-passkey .btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.signin-passkey + .form-lede {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+
 .signin-paste {
   margin-top: 28px;
   padding-top: 20px;

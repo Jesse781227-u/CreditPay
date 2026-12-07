@@ -58,6 +58,9 @@
       "vars": {
         "ENVIRONMENT": "production",
         "PUBLIC_URL": "https://app.creditpay.ng",
+        // Passkeys (fingerprint sign-in) belong to creditpay.ng, so they work on app.creditpay.ng and in
+        // apps installed from creditpay.ng.
+        "WEBAUTHN_RP_ID": "creditpay.ng",
         "EMAIL_FROM": "CreditPay <hello@creditpay.ng>",
         "VAPID_SUBJECT": "mailto:chibimegami4@gmail.com",
         "VAPID_PUBLIC_KEY": "BFcYJL3uJ91ikFLYmC3IVpVkK_OfcPlRIkZ6p7RmlMNL8uxLU7EB2uJIDubCkF0gMnyqpvvG3we9FIUH4Lx7tgM",

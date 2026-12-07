@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { emailSchema } from "@creditpay/shared";
 import { ApiError, waitlist } from "../api";
+import { Icon } from "../icons";
+import { cancelled, passkeysAvailable, signInWithPasskey } from "../passkey";
 import { navigate, onLink } from "../router";
 import { Field, Shell, Spinner } from "../ui";
 
@@ -52,6 +54,7 @@ export default function SignIn() {
         ) : (
           <>
             <h1>Open your waitlist page</h1>
+            <PasskeySignIn />
             {emailEnabled && (
               <>
             <p className="form-lede">
@@ -92,6 +95,48 @@ export default function SignIn() {
         )}
       </main>
     </Shell>
+  );
+}
+
+/** Reinstalled the app? A fingerprint or face check brings the account back to this phone. */
+function PasskeySignIn() {
+  const [available, setAvailable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    void passkeysAvailable().then(setAvailable);
+  }, []);
+  if (!available) return null;
+  return (
+    <div className="signin-passkey">
+      <p className="form-lede">Turned on fingerprint sign-in before? Use it to get straight back to your page.</p>
+      <button
+        className="btn btn-block"
+        type="button"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          setError("");
+          try {
+            await signInWithPasskey();
+            navigate("/app", { replace: true });
+          } catch (caught) {
+            if (!cancelled(caught)) setError((caught as ApiError).message || "That didn't work. Try again.");
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        {busy ? (
+          <Spinner />
+        ) : (
+          <>
+            <Icon name="fingerprint" size={20} /> Sign in with fingerprint
+          </>
+        )}
+      </button>
+      {error && <p className="field-error">{error}</p>}
+    </div>
   );
 }
 

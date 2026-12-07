@@ -10,7 +10,7 @@ import {
 } from "@creditpay/shared";
 import type { Deps } from "../config";
 import { chunks } from "../db/client";
-import { pushSubscriptions, waitlistMembers, waitlistSessions } from "../db/schema";
+import { memberPasskeys, pushSubscriptions, waitlistMembers, waitlistSessions } from "../db/schema";
 import { hmacSha256Hex, randomBytes, sha256Hex, timingSafeEqual } from "../lib/crypto";
 import { deviceLabel } from "../lib/device";
 import { notifyReferrerOfJoin } from "./inbox";
@@ -88,6 +88,8 @@ export interface MemberView {
   /** Friends who joined with this member's code. Each one moved them up the line. */
   referrals: { joined: number };
   pushDevices: number;
+  /** Passkeys saved for fingerprint/face sign-in. 0 = not turned on. */
+  passkeys: number;
   marketingOptIn: boolean;
   /** Phone codes cannot be sent until a live SMS provider is configured. */
   phoneVerificationAvailable: boolean;
@@ -161,7 +163,7 @@ export async function unsubscribeLink(deps: Deps, memberId: string): Promise<str
  * Sessions
  * ------------------------------------------------------------------ */
 
-async function issueSession(deps: Deps, memberId: string): Promise<string> {
+export async function issueSession(deps: Deps, memberId: string): Promise<string> {
   const token = randomToken(32);
   const at = now(deps);
   await deps.db.insert(waitlistSessions).values({
@@ -208,7 +210,7 @@ export async function signOut(deps: Deps, token: string): Promise<void> {
  * ------------------------------------------------------------------ */
 
 export async function memberView(deps: Deps, member: Member): Promise<MemberView> {
-  const [[referrals], [devices], line] = await Promise.all([
+  const [[referrals], [devices], [passkeys], line] = await Promise.all([
     deps.db
       .select({ joined: count() })
       .from(waitlistMembers)
@@ -217,6 +219,7 @@ export async function memberView(deps: Deps, member: Member): Promise<MemberView
       .select({ n: count() })
       .from(pushSubscriptions)
       .where(and(eq(pushSubscriptions.memberId, member.id), isNull(pushSubscriptions.disabledAt))),
+    deps.db.select({ n: count() }).from(memberPasskeys).where(eq(memberPasskeys.memberId, member.id)),
     linePosition(deps, member.id),
   ]);
   const waited = member.otpSentAt ? (now(deps).getTime() - member.otpSentAt.getTime()) / 1000 : Infinity;
@@ -237,6 +240,7 @@ export async function memberView(deps: Deps, member: Member): Promise<MemberView
     referralLink: referralLink(deps, member.referralCode),
     referrals: { joined: Number(referrals?.joined ?? 0) },
     pushDevices: Number(devices?.n ?? 0),
+    passkeys: Number(passkeys?.n ?? 0),
     marketingOptIn: member.marketingOptIn,
     phoneVerificationAvailable: smsLive(deps),
     resendInSeconds: Math.max(0, Math.ceil(OTP_RESEND_SECONDS - waited)),

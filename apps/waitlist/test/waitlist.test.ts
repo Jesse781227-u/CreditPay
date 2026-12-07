@@ -767,3 +767,105 @@ describe("admin members list and custom messages", () => {
     expect(inbox[0]).toMatchObject({ kind: "announcement", ...words });
   });
 });
+
+describe("fingerprint sign-in (passkeys)", () => {
+  const APP_ORIGIN = "https://app.creditpay.test";
+  const clientData = (type: string, challenge: string, origin = APP_ORIGIN) =>
+    Buffer.from(JSON.stringify({ type, challenge, origin })).toString("base64url");
+
+  async function turnOn(token: string, credentialId = "cred-ada") {
+    const options = await call("POST", "/waitlist/me/passkey/options", token);
+    expect(options.status).toBe(200);
+    expect(options.body.data.rp).toEqual({ name: "CreditPay", id: "creditpay.test" });
+    expect(options.body.data.authenticatorSelection.userVerification).toBe("required");
+    const response = {
+      id: credentialId,
+      rawId: credentialId,
+      type: "public-key",
+      response: { clientDataJSON: clientData("webauthn.create", options.body.data.challenge), attestationObject: "good" },
+      clientExtensionResults: {},
+    };
+    return call("POST", "/waitlist/me/passkey", token, { response });
+  }
+
+  async function signInWith(phone: TestDevice, credentialId = "cred-ada", tweak: { signature?: string; origin?: string; challenge?: string } = {}) {
+    const options = await call("POST", "/waitlist/passkey/options", undefined, undefined, ctx.app, phone);
+    expect(options.status).toBe(200);
+    const response = {
+      id: credentialId,
+      rawId: credentialId,
+      type: "public-key",
+      response: {
+        clientDataJSON: clientData("webauthn.get", tweak.challenge ?? options.body.data.challenge, tweak.origin),
+        authenticatorData: "x",
+        signature: tweak.signature ?? "good",
+      },
+      clientExtensionResults: {},
+    };
+    const result = await call("POST", "/waitlist/passkey/signin", undefined, { response }, ctx.app, phone);
+    if (result.status === 200) phones.set(result.body.data.token, phone);
+    return result;
+  }
+
+  it("lets a member turn it on, then sign back in after reinstalling, keeping their place", async () => {
+    const { token, member } = await join();
+    const on = await turnOn(token);
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    expect(on.body.data.passkeys).toBe(1);
+
+    // Reinstalling wipes the app's storage: a new phone key, no session.
+    const reinstalled = await newDevice();
+    const back = await signInWith(reinstalled);
+    expect(back.status, JSON.stringify(back.body)).toBe(200);
+    expect(back.body.data.member.userId).toBe(member.userId);
+    expect(back.body.data.member.position).toBe(member.position);
+
+    const me = await call("GET", "/waitlist/me", back.body.data.token);
+    expect(me.status).toBe(200);
+    // The old install is signed out: one phone at a time.
+    const old = await call("GET", "/waitlist/me", token);
+    expect(old.status).toBe(401);
+  });
+
+  it("refuses a bad signature, a wrong website, a made-up challenge and an unknown passkey", async () => {
+    const { token } = await join();
+    await turnOn(token);
+    const phone = await newDevice();
+    expect((await signInWith(phone, "cred-ada", { signature: "bad" })).status).toBe(401);
+    expect((await signInWith(phone, "cred-ada", { origin: "https://creditpay.evil.test" })).status).toBe(401);
+    expect((await signInWith(phone, "cred-ada", { challenge: Buffer.from("login.-.9999999999999.x.y").toString("base64url") })).status).toBe(401);
+    expect((await signInWith(phone, "cred-nobody")).status).toBe(401);
+  });
+
+  it("won't reuse a turn-on challenge for another account", async () => {
+    const ada = await join();
+    const bola = await join({ email: "bola@example.ng", phone: "08055554444" });
+    const options = await call("POST", "/waitlist/me/passkey/options", ada.token);
+    const response = {
+      id: "cred-x",
+      rawId: "cred-x",
+      type: "public-key",
+      response: { clientDataJSON: clientData("webauthn.create", options.body.data.challenge), attestationObject: "good" },
+      clientExtensionResults: {},
+    };
+    expect((await call("POST", "/waitlist/me/passkey", bola.token, { response })).status).toBe(401);
+  });
+
+  it("won't move an account onto a phone that already holds another account", async () => {
+    const ada = await join();
+    await turnOn(ada.token);
+    const bola = await join({ email: "bola@example.ng", phone: "08055554444" });
+    const result = await signInWith(bola.phone);
+    expect(result.status).toBe(403);
+    expect(result.body.error.details.reason).toBe("device_taken");
+  });
+
+  it("signs straight in on the same phone without moving anything", async () => {
+    const { token, phone } = await join();
+    await turnOn(token);
+    const again = await signInWith(phone);
+    expect(again.status).toBe(200);
+    // Same phone, so the earlier session still works.
+    expect((await call("GET", "/waitlist/me", token)).status).toBe(200);
+  });
+});

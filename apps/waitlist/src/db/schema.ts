@@ -89,6 +89,29 @@ export const waitlistSessions = sqliteTable(
   (table) => [index("waitlist_sessions_member_idx").on(table.memberId)],
 );
 
+/**
+ * Passkeys for fingerprint/face sign-in. The private key stays on the phone (synced to the member's
+ * Google or Apple account, so it outlives an uninstall); this holds the public half. Id is the
+ * credential id, base64url.
+ */
+export const memberPasskeys = sqliteTable(
+  "member_passkeys",
+  {
+    id: text("id").primaryKey(),
+    memberId: text("member_id")
+      .notNull()
+      .references(() => waitlistMembers.id, { onDelete: "cascade" }),
+    publicKey: text("public_key").notNull(),
+    counter: integer("counter").notNull().default(0),
+    /** JSON array, as the browser reported it. */
+    transports: text("transports"),
+    deviceAgent: text("device_agent"),
+    createdAt: time("created_at").notNull().default(now),
+    lastUsedAt: time("last_used_at"),
+  },
+  (table) => [index("member_passkeys_member_idx").on(table.memberId)],
+);
+
 export const pushSubscriptions = sqliteTable(
   "push_subscriptions",
   {

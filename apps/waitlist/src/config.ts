@@ -1,6 +1,7 @@
 import type { AddressLookup } from "./integrations/address/provider";
 import type { Db } from "./db/client";
 import type { EmailProvider } from "./integrations/email/provider";
+import type { PasskeyVerifier } from "./integrations/passkey/verifier";
 import type { PushSender } from "./integrations/push/sender";
 import type { SmsProvider } from "./integrations/sms/provider";
 
@@ -12,6 +13,11 @@ export interface Config {
   secret: string;
   /** VAPID public key handed to browsers so they can subscribe to push. */
   vapidPublicKey: string;
+  /**
+   * Passkey domain, e.g. creditpay.ng: passkeys work on it and every subdomain (app.creditpay.ng,
+   * and creditpay.ng itself for apps installed there). Defaults to PUBLIC_URL's host.
+   */
+  rpId?: string;
 }
 
 export interface Deps {
@@ -21,6 +27,8 @@ export interface Deps {
   sms: SmsProvider;
   push: PushSender;
   address: AddressLookup;
+  /** Checks passkey signatures. Defaults to SimpleWebAuthn; tests swap in a stand-in. */
+  passkeys?: PasskeyVerifier;
   clock?: () => Date;
 }
 

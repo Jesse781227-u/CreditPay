@@ -4,6 +4,7 @@ import { Logo, LogoLoader } from "../brand/Logo";
 import { Icon, WhatsAppIcon } from "../icons";
 import { COMPANY, LAUNCH, REWARD, SPENDING } from "../content";
 import { burst, CountUp } from "../motion";
+import { cancelled, passkeysAvailable, turnOnPasskey } from "../passkey";
 import { enablePush, hasPushOnThisDevice, pushSupport } from "../push";
 import { navigate, onLink } from "../router";
 import { Shell, Spinner } from "../ui";
@@ -205,6 +206,62 @@ function AlertsStep({ member, onChange }: { member: Member; onChange: (member: M
       {member.pushDevices > 0 && <p className="m-note">Already on for {member.pushDevices === 1 ? "another device" : `${member.pushDevices} other devices`}.</p>}
       {error && <p className="field-error">{error}</p>}
     </>
+  );
+}
+
+/** Fingerprint/face sign-in, so reinstalling the app doesn't lock the member out. */
+function PasskeyCard({ member, onChange }: { member: Member; onChange: (member: Member) => void }) {
+  const [available, setAvailable] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    void passkeysAvailable().then(setAvailable);
+  }, []);
+  if (!available) return null;
+  const on = member.passkeys > 0;
+
+  return (
+    <section className="m-card m-alerts">
+      <span className="m-alerts-icon" aria-hidden="true">
+        <Icon name="fingerprint" size={22} />
+      </span>
+      <div>
+        <h2>Fingerprint sign-in</h2>
+        {on ? (
+          <p className="m-note is-ok">
+            On. If you reinstall CreditPay or change phones, open it and tap <strong>Sign in with fingerprint</strong>.
+          </p>
+        ) : (
+          <>
+            <p className="m-note">
+              If you ever reinstall CreditPay, sign back in with your fingerprint or face, and keep your place in line. Your
+              fingerprint stays on your phone.
+            </p>
+            <button
+              className="btn btn-small btn-outline"
+              type="button"
+              disabled={busy}
+              onClick={async (event) => {
+                const button = event.currentTarget;
+                setBusy(true);
+                setError("");
+                try {
+                  onChange(await turnOnPasskey());
+                  burst(button, { pieces: 12, spread: 60 });
+                } catch (caught) {
+                  if (!cancelled(caught)) setError((caught as Error).message || "That didn't work. Try again.");
+                } finally {
+                  setBusy(false);
+                }
+              }}
+            >
+              {busy ? <Spinner /> : "Turn on fingerprint sign-in"}
+            </button>
+            {error && <p className="field-error">{error}</p>}
+          </>
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -447,6 +504,8 @@ export default function Me() {
             <AlertsStep member={member} onChange={setMember} />
           </div>
         </section>
+
+        <PasskeyCard member={member} onChange={setMember} />
 
         <p className="m-foot">
           Not you?{" "}

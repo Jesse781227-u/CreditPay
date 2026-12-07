@@ -24,6 +24,7 @@ import { waitlistMembers } from "./db/schema";
 import { verifyDevice } from "./lib/device";
 import { gazetteerSearch } from "./integrations/address/gazetteer";
 import { memberNotifications } from "./services/inbox";
+import { passkeyLogin, passkeyLoginOptions, passkeyRegistrationOptions, registerPasskey, rpId } from "./services/passkeys";
 import { waitlistCsv, waitlistSummary } from "./services/report";
 import { staffForToken, staffLogin, staffLogout } from "./services/staff";
 import {
@@ -167,7 +168,7 @@ export function createApp(deps: Deps): Hono<AppEnv> {
   /* ---------------- Public ---------------- */
 
   app.get("/waitlist/config", (c) =>
-    c.json({ data: { vapidPublicKey: deps.config.vapidPublicKey || null, emailEnabled: emailLive(deps) } }),
+    c.json({ data: { vapidPublicKey: deps.config.vapidPublicKey || null, emailEnabled: emailLive(deps), passkeyDomain: rpId(deps) } }),
   );
 
   // Address suggestions while typing. Nothing typed here is stored or logged.
@@ -200,6 +201,17 @@ export function createApp(deps: Deps): Hono<AppEnv> {
 
   app.post("/waitlist/link", valid(emailLinkSchema), async (c) => {
     return c.json({ data: await redeemLink(deps, c.req.valid("json").token, c.get("deviceKey"), c.req.header("user-agent") ?? null) });
+  });
+
+  // Fingerprint/face sign-in after a reinstall (services/passkeys.ts). The browser's passkey response
+  // is checked field by field there, so only its outline is validated here.
+  const passkeyResponse = z.object({ response: z.object({ id: z.string().max(1500) }).passthrough() });
+
+  app.post("/waitlist/passkey/options", async (c) => c.json({ data: await passkeyLoginOptions(deps) }));
+
+  app.post("/waitlist/passkey/signin", valid(passkeyResponse), async (c) => {
+    const { response } = c.req.valid("json");
+    return c.json({ data: await passkeyLogin(deps, response as never, c.get("deviceKey"), c.req.header("user-agent") ?? null) });
   });
 
   app.post("/waitlist/signin", valid(requestEmailLinkSchema), async (c) => {
@@ -251,6 +263,13 @@ export function createApp(deps: Deps): Hono<AppEnv> {
   app.post("/waitlist/me/push", valid(pushSubscriptionSchema), async (c) => {
     const view = await savePushSubscription(deps, await member(c), c.req.valid("json"), c.req.header("user-agent") ?? null);
     return c.json({ data: view });
+  });
+
+  app.post("/waitlist/me/passkey/options", async (c) => c.json({ data: await passkeyRegistrationOptions(deps, await member(c)) }));
+
+  app.post("/waitlist/me/passkey", valid(passkeyResponse), async (c) => {
+    const { response } = c.req.valid("json");
+    return c.json({ data: await registerPasskey(deps, await member(c), response as never, c.req.header("user-agent") ?? null) });
   });
 
   app.get("/waitlist/me/notifications", async (c) => c.json({ data: await memberNotifications(deps, await member(c)) }));

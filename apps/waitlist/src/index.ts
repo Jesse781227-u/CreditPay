@@ -26,6 +26,8 @@ export interface Env {
   VAPID_SUBJECT?: string;
   VAPID_PUBLIC_KEY?: string;
   VAPID_PRIVATE_KEY?: string;
+  /** Passkey domain, e.g. creditpay.ng (covers app.creditpay.ng too). Defaults to PUBLIC_URL's host. */
+  WEBAUTHN_RP_ID?: string;
   /** Optional: a self-hosted Photon server for address search. Defaults to the public one. */
   PHOTON_URL?: string;
 }
@@ -82,6 +84,7 @@ function deps(env: Env): Deps | null {
       publicUrl: env.PUBLIC_URL.replace(/\/+$/, ""),
       secret,
       vapidPublicKey: env.VAPID_PUBLIC_KEY ?? "",
+      rpId: env.WEBAUTHN_RP_ID,
     },
     ...providers(env),
   };

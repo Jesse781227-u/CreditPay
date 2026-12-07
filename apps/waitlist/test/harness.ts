@@ -9,6 +9,22 @@ import { MockPushSender } from "../src/integrations/push/sender";
 import { MockAddressLookup } from "../src/integrations/address/mock";
 import { MockSmsProvider } from "../src/integrations/sms/mock";
 import { hashPassword } from "../src/lib/crypto";
+import type { PasskeyVerifier } from "../src/integrations/passkey/verifier";
+
+/**
+ * Stands in for the authenticator's signature check: a response is "signed" when its signature is
+ * "good". Everything else (challenge, origin, ceremony type, accounts, device moves) is the real code.
+ */
+export const fakePasskeys: PasskeyVerifier = {
+  async register(response) {
+    if ((response.response as { attestationObject?: string }).attestationObject !== "good") return null;
+    return { id: response.id, publicKey: `pk-${response.id}`, counter: 0, transports: ["internal", "hybrid"] };
+  },
+  async authenticate(response, _check, passkey) {
+    if ((response.response as { signature?: string }).signature !== "good" || passkey.publicKey !== `pk-${response.id}`) return null;
+    return passkey.counter + 1;
+  },
+};
 
 export interface TestContext {
   db: Db;
@@ -38,11 +54,13 @@ export async function createTestContext(): Promise<TestContext> {
     sms,
     push,
     address,
+    passkeys: fakePasskeys,
     config: {
       environment: "local",
       publicUrl: "https://creditpay.test",
       secret: "test-secret-that-is-long-enough-to-pass-checks",
       vapidPublicKey: "",
+      rpId: "creditpay.test",
     },
   };
   return { db, deps, app: createApp(deps), email, sms, push, address, close: async () => d1.close() };
