@@ -289,13 +289,9 @@ export default function Landing() {
           <span className="l-blob b1" aria-hidden="true" />
           <div className="l-hero-inner">
             <div className="l-hero-copy">
-              {referrer ? (
+              {referrer && (
                 <p className="l-chip is-invite">
                   <span aria-hidden="true">👋</span> {referrer} invited you
-                </p>
-              ) : (
-                <p className="l-chip">
-                  Launching {LAUNCH.date} in {LAUNCH.region}
                 </p>
               )}
               <h1>
