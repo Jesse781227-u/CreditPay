@@ -28,6 +28,9 @@ export const SPENDING = {
   maxLimit: naira(MAX_SPENDING_LIMIT_NAIRA),
   /** "₦40,000 to ₦150,000" */
   range: `${naira(BASE_SPENDING_LIMIT_NAIRA)} to ${naira(MAX_SPENDING_LIMIT_NAIRA)}`,
+  /** Flat interest on what's spent, repaid within the repayment period. */
+  interest: "3.5%",
+  repaymentDays: 30,
 };
 
 export const LAUNCH = {

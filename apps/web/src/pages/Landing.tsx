@@ -62,7 +62,10 @@ const FAQ = [
   { q: "Why do you need my address?", a: "We partner with stores that are active near our users." },
   { q: "What do I get for inviting friends?", a: `${REWARD.short} ${REWARD.why}` },
   { q: "Is my data safe?", a: ID_DATA_PROMISE },
-  { q: "What does it cost?", a: "Joining is free. You'll see the full cost before you accept a limit." },
+  {
+    q: "What does it cost?",
+    a: `Joining is free. When you use CreditPay, you pay a flat ${SPENDING.interest} interest on what you spend, repaid within ${SPENDING.repaymentDays} days. You'll see the full cost before you accept a limit.`,
+  },
 ];
 
 function Icon({ name }: { name: "store" | "pin" | "shield" | "naira" }) {
@@ -306,8 +309,8 @@ export default function Landing() {
                 </span>
               </h1>
               <p className="l-lede">
-                Buy your everyday essentials now and pay when your money comes in. Spending limits from {SPENDING.range}, now in{" "}
-                {LAUNCH.region}.
+                Buy your everyday essentials now and pay when your money comes in, with a flat {SPENDING.interest} interest when you
+                repay within {SPENDING.repaymentDays} days. Spending limits from {SPENDING.range}, now in {LAUNCH.region}.
               </p>
               <div className="l-actions">
                 <a className="btn l-btn-light" href={cta.href} onClick={join}>
