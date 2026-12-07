@@ -34,9 +34,11 @@
     //   INTERNAL_SERVICE_SECRET (32+ chars), RESEND_API_KEY, VAPID_PRIVATE_KEY, TERMII_API_KEY
     "production": {
       "name": "creditpay-waitlist",
-      // Served at creditpay.ng (www redirects there). workers.dev stays on so apps installed from the
-      // old address can still reach the API; its pages redirect to creditpay.ng (src/index.ts).
+      // Served at app.creditpay.ng. creditpay.ng and www redirect here (temporarily, src/index.ts) until the
+      // main site is ready; then remove them from this list. workers.dev stays on so apps installed from
+      // an old address can still reach the API.
       "routes": [
+        { "pattern": "app.creditpay.ng", "custom_domain": true },
         { "pattern": "creditpay.ng", "custom_domain": true },
         { "pattern": "www.creditpay.ng", "custom_domain": true }
       ],
@@ -55,7 +57,7 @@
       ],
       "vars": {
         "ENVIRONMENT": "production",
-        "PUBLIC_URL": "https://creditpay.ng",
+        "PUBLIC_URL": "https://app.creditpay.ng",
         "EMAIL_FROM": "CreditPay <hello@creditpay.ng>",
         "VAPID_SUBJECT": "mailto:chibimegami4@gmail.com",
         "VAPID_PUBLIC_KEY": "BFcYJL3uJ91ikFLYmC3IVpVkK_OfcPlRIkZ6p7RmlMNL8uxLU7EB2uJIDubCkF0gMnyqpvvG3we9FIUH4Lx7tgM",

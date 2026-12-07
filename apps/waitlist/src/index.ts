@@ -85,8 +85,9 @@ function deps(env: Env): Deps | null {
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url);
-    // One address for the site: pages opened at www or the old workers.dev address move to creditpay.ng.
-    // The API answers on every host, so apps installed from the old address keep working.
+    // One address for the waitlist app: pages opened at creditpay.ng, www or the old workers.dev address
+    // move to app.creditpay.ng. A temporary (302) redirect, so browsers don't remember it once
+    // creditpay.ng has its own site. The API answers on every host, so older installs keep working.
     const canonical = env.ENVIRONMENT === "local" ? null : new URL(env.PUBLIC_URL);
     if (
       canonical &&
@@ -94,7 +95,7 @@ export default {
       !url.pathname.startsWith("/api/") &&
       (request.method === "GET" || request.method === "HEAD")
     ) {
-      return Response.redirect(`${canonical.origin}${url.pathname}${url.search}`, 301);
+      return Response.redirect(`${canonical.origin}${url.pathname}${url.search}`, 302);
     }
     if (!url.pathname.startsWith("/api/")) {
       if (!env.ASSETS) return new Response("Not found", { status: 404 });
