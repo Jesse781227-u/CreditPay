@@ -40,6 +40,11 @@ async function withShareMeta(response: Response, env: Env, url: URL): Promise<Re
   return new Response(html, { status: response.status, headers });
 }
 
+/** The member app: /app and everything under it. */
+function isAppPath(pathname: string): boolean {
+  return pathname === "/app" || pathname.startsWith("/app/");
+}
+
 const LOCAL_SECRET = "local-only-secret-not-for-production-use";
 
 /** Without real keys, messages are printed to the wrangler console so local testing still works. */
@@ -87,12 +92,18 @@ export default {
     const url = new URL(request.url);
     // One address for the waitlist app: pages opened at creditpay.ng, www or the old workers.dev address
     // move to app.creditpay.ng. A temporary (302) redirect, so browsers don't remember it once
-    // creditpay.ng has its own site. The API answers on every host, so older installs keep working.
+    // creditpay.ng has its own site.
+    // Apps already installed from an old address keep running there: a phone keeps each address's
+    // sign-in separately, so moving them would sign members out. So /app pages and the files they load
+    // are still served on old addresses; in a browser tab the page itself moves to app.creditpay.ng
+    // (main.tsx), and only the installed app stays. The API answers on every host.
     const canonical = env.ENVIRONMENT === "local" ? null : new URL(env.PUBLIC_URL);
+    const oldAddress = canonical !== null && url.host !== canonical.host;
     if (
-      canonical &&
-      url.host !== canonical.host &&
+      oldAddress &&
       !url.pathname.startsWith("/api/") &&
+      !isAppPath(url.pathname) &&
+      !/\.[a-z0-9]+$/i.test(url.pathname) &&
       (request.method === "GET" || request.method === "HEAD")
     ) {
       return Response.redirect(`${canonical.origin}${url.pathname}${url.search}`, 302);
@@ -101,8 +112,15 @@ export default {
       if (!env.ASSETS) return new Response("Not found", { status: 404 });
       const asset = await env.ASSETS.fetch(request);
       // Client-side routes (/app, /admin, ...) get the app shell.
-      if (asset.status === 404 && request.method === "GET") return withShareMeta(await env.ASSETS.fetch(new Request(new URL("/", url), request)), env, url);
-      return withShareMeta(asset, env, url);
+      const page =
+        asset.status === 404 && request.method === "GET"
+          ? await withShareMeta(await env.ASSETS.fetch(new Request(new URL("/", url), request)), env, url)
+          : await withShareMeta(asset, env, url);
+      if (!oldAddress) return page;
+      // Old addresses stay out of search results.
+      const headers = new Headers(page.headers);
+      headers.set("x-robots-tag", "noindex, nofollow");
+      return new Response(page.body, { status: page.status, headers });
     }
     const resolved = deps(env);
     if (!resolved) {

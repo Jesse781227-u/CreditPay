@@ -6,7 +6,7 @@ import "./motion.css";
 import App from "./App";
 import { referral } from "./api";
 // Listens for Chrome's install prompt from the first moment, before React renders.
-import { carryReferralIntoInstall } from "./install";
+import { carryReferralIntoInstall, isStandalone } from "./install";
 import { installPressRipples } from "./motion";
 
 // Keep the referral code from a shared link. It also stays in the address bar: people who open the
@@ -20,13 +20,28 @@ import { installPressRipples } from "./motion";
   }
 }
 
-installPressRipples();
+/**
+ * The page's home address (og:url, filled in by the server). Opened in a browser tab at an old
+ * address (creditpay.ng, the workers.dev one), move there. An app installed from an old address stays
+ * where it is: its sign-in and phone key are kept under that address, so it keeps working as before.
+ */
+function moveToHome(): boolean {
+  const home = document.querySelector<HTMLMetaElement>('meta[property="og:url"]')?.content;
+  if (!home || isStandalone()) return false;
+  const origin = new URL(home, location.href).origin;
+  if (origin === location.origin) return false;
+  location.replace(`${origin}${location.pathname}${location.search}${location.hash}`);
+  return true;
+}
 
-createRoot(document.getElementById("root") as HTMLElement).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+if (!moveToHome()) {
+  installPressRipples();
+  createRoot(document.getElementById("root") as HTMLElement).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+}
 
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
   window.addEventListener("load", () => void navigator.serviceWorker.register("/sw.js"));
